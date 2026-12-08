@@ -473,7 +473,7 @@ textarea::placeholder{color:#8a8a8a !important}
     <div class="nav-left">
       <img src="logo.png" alt="Belladonna" class="nav-logo-img" onerror="this.style.display='none'">
       <div class="nav-title">BELLADONNA <span>THE VAULT</span></div>
-      <div class="modeSw"><button data-mode="trivia" class="on">Trivia</button><button data-mode="bingo">Bingo</button><button data-mode="pictures">Pictures</button></div>
+      <div class="modeSw"><button data-mode="trivia" class="on">Trivia</button><button data-mode="bingo">Bingo</button><button data-mode="pictures">Pictures</button><button data-mode="events">Events</button></div>
       <div class="nav-subtitle" id="navSub">Trivia question bank</div>
     </div>
     <div class="nav-right">
@@ -597,6 +597,14 @@ textarea::placeholder{color:#8a8a8a !important}
       </div>
     </main>
   </div>
+  <div class="shell hidden" id="evShell">
+    <main style="padding:20px 24px;overflow:auto;flex:1">
+      <h3 style="font-family:var(--cinzel);letter-spacing:.08em;margin-bottom:6px">Events</h3>
+      <div class="hint" style="margin:0 0 14px">Every upcoming event that needs Bingo, Trivia or a Karaoke list. Pick which Bingo list or Trivia game goes in each round. HQ, Clio and the Planner show your picks.</div>
+      <div id="evList"></div>
+    </main>
+  </div>
+
   <div class="shell hidden" id="picShell">
     <aside>
       <div class="sideTop">
@@ -4629,18 +4637,66 @@ function setMode(m){
   if (m === 'bingo' && !B.canBingo) m = 'trivia';
   if (m === 'pictures' && !PERM.full) m = 'trivia';
   B.mode = m; LS.set('mode', m);
-  try { history.replaceState(null, '', m === 'bingo' ? '#bingo' : m === 'pictures' ? '#pictures' : location.pathname + location.search); } catch (e) {}
+  try { history.replaceState(null, '', m === 'bingo' ? '#bingo' : m === 'pictures' ? '#pictures' : m === 'events' ? '#events' : location.pathname + location.search); } catch (e) {}
   $('#triviaShell').classList.toggle('hidden', m !== 'trivia');
   $('#bingoShell').classList.toggle('hidden', m !== 'bingo');
   $('#picShell').classList.toggle('hidden', m !== 'pictures');
+  $('#evShell').classList.toggle('hidden', m !== 'events');
   $$('.modeSw button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
-  $('#navSub').textContent = (m === 'bingo' ? 'Bingo song lists' : m === 'pictures' ? 'Picture question library' : 'Trivia question bank') + ' · build Oct 21 #14';
+  $('#navSub').textContent = (m === 'bingo' ? 'Bingo song lists' : m === 'pictures' ? 'Picture question library' : m === 'events' ? 'Rounds for each event' : 'Trivia question bank') + ' · build Oct 21 #14';
   $('#notesBtn').classList.toggle('hidden', m !== 'trivia');
   document.title = 'The Vault · Belladonna';
   if (m === 'bingo') renderBingoAll();
   if (m === 'pictures') renderPicAll();
+  if (m === 'events'){ startEvents(); try { if (B.canBingo) startBingo(); } catch (e) {} renderEvents(); }
 }
 $$('.modeSw button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+
+/* ── EVENTS: which Bingo list / Trivia game goes in each round of each event (saved on the HQ schedule gig) ── */
+const EV = { gigs: [], on: false };
+function startEvents(){
+  if (EV.on) return; EV.on = true;
+  onSnapshot(collection(db, 'gig_schedule'), snap => {
+    EV.gigs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (B.mode === 'events' && !document.activeElement?.matches?.('#evList select')) renderEvents();
+  }, err => { const el = $('#evList'); if (el) el.innerHTML = `<p class="hint">Can't read the HQ schedule yet.<br>${esc(err.message)}</p>`; });
+}
+function evToday(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function evOpts(items, cur){
+  const has = cur && cur.id && items.some(x => x.id === cur.id);
+  return '<option value="">Not picked yet</option>' + (cur && cur.id && !has ? `<option value="${esc(cur.id)}" selected>${esc(cur.name || cur.id)}</option>` : '') +
+    items.map(x => `<option value="${esc(x.id)}" ${cur && cur.id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+}
+function renderEvents(){
+  const el = $('#evList'); if (!el) return;
+  const t = evToday();
+  const list = EV.gigs.filter(g => g.date >= t && g.status !== 'cancelled' && (g.needBingo || g.needTrivia || g.needKaraoke)).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+  if (!list.length){ el.innerHTML = '<p class="hint">No upcoming events need Bingo, Trivia or a Karaoke list yet. Tick them when you create the event in HQ or Clio.</p>'; return; }
+  const nmSort = (a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base', numeric: true });
+  const bl = B.lists ? [...B.lists.values()].filter(l => !l.archived).map(l => ({ id: l.id, name: l.name })).sort(nmSort) : [];
+  const tc = S.cats ? [...S.cats.values()].filter(c => !c.archived).map(c => ({ id: c.id, name: c.name })).sort(nmSort) : [];
+  const row = (g, kind, i, label, items) => { const cur = ((kind === 'bingo' ? g.bingoPicks : g.triviaPicks) || [])[i] || null;
+    return `<div style="display:flex;gap:10px;align-items:center;margin:6px 0"><span style="width:110px;flex:none;color:var(--text2)">${label} ${i + 1}</span><select data-ev="${esc(g.id)}|${kind}|${i}" style="flex:1;background:var(--surface2);color:var(--text);border:1px solid var(--border2);border-radius:8px;padding:7px 9px;font:13px var(--font)">${evOpts(items, cur)}</select></div>`; };
+  el.innerHTML = list.map(g => {
+    const dt = new Date(g.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+    let h = `<div style="border:1px solid var(--border2);border-radius:12px;padding:14px 16px;margin-bottom:12px;background:var(--surface)"><div style="font-family:var(--cinzel);letter-spacing:.06em">${esc(g.bigName || g.kind || 'Event')}</div><div class="hint" style="margin:2px 0 8px">${esc(dt)} · ${esc(g.venue || '')}</div>`;
+    if (g.needBingo) for (let i = 0; i < Math.max(1, g.bingoRounds || 1); i++) h += row(g, 'bingo', i, 'Bingo round', bl);
+    if (g.needTrivia) for (let i = 0; i < Math.max(1, g.triviaRounds || 1); i++) h += row(g, 'trivia', i, 'Trivia round', tc);
+    if (g.needKaraoke) h += '<div style="margin:6px 0;color:var(--text2)">Karaoke list needed</div>';
+    return h + '</div>';
+  }).join('');
+}
+document.addEventListener('change', async e => {
+  const t = e.target; if (!t.dataset || !t.dataset.ev) return;
+  const [id, kind, iS] = t.dataset.ev.split('|'), i = +iS, g = EV.gigs.find(x => x.id === id); if (!g) return;
+  const key = kind === 'bingo' ? 'bingoPicks' : 'triviaPicks', n = Math.max(1, (kind === 'bingo' ? g.bingoRounds : g.triviaRounds) || 1);
+  const arr = Array.from({ length: n }, (_, k) => (g[key] || [])[k] || null);
+  const src = kind === 'bingo' ? (B.lists && B.lists.get(t.value)) : (S.cats && S.cats.get(t.value));
+  arr[i] = t.value ? { id: t.value, name: (src && src.name) || '' } : null;
+  g[key] = arr;
+  try { await updateDoc(doc(db, 'gig_schedule', id), { [key]: arr }); toast('Saved'); }
+  catch (err) { toast('Not saved: ' + err.message); }
+});
 
 /* ── sidebar ── */
 function sortedLists(){
