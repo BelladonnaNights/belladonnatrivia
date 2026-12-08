@@ -2089,7 +2089,7 @@ function hqNeedsFor(venueName,dk){
   const a=[];
   if(g.needBingo)a.push('Bingo '+(g.bingoRounds||1)+' round'+((g.bingoRounds||1)>1?'s':''));
   if(g.needTrivia)a.push('Trivia '+(g.triviaRounds||1)+' round'+((g.triviaRounds||1)>1?'s':''));
-  if(g.needKaraoke)a.push('Karaoke list');
+  if(g.needKaraoke)a.push('Karaoke list'+((g.karaokePick&&g.karaokePick.name)?': '+g.karaokePick.name:''));
   const f=x=>(x||[]).filter(y=>y&&y.name).map(y=>y.name).join(', ');
   if(f(g.bingoPicks)||f(g.triviaPicks))a.push('['+[f(g.bingoPicks)?'Bingo: '+f(g.bingoPicks):'',f(g.triviaPicks)?'Trivia: '+f(g.triviaPicks):''].filter(Boolean).join(' \u00B7 ')+']');
   return a.join(' \u00B7 ');
@@ -5434,13 +5434,15 @@ async function evLoadPickOpts(){
   let t=[],b=[];
   try{ t=(await dbFs.collection('triviaCategories').get()).docs.map(d=>({id:d.id,name:d.data().name||'',a:!!d.data().archived})).filter(x=>x.name&&!x.a).sort(nm); }catch(e){console.warn('Trivia games not readable',e);}
   try{ b=(await dbFs.collection('bingoLists').get()).docs.map(d=>({id:d.id,name:d.data().name||'',a:!!d.data().archived})).filter(x=>x.name&&!x.a).sort(nm); }catch(e){console.warn('Bingo lists not readable',e);}
-  _evPickOpts={trivia:t,bingo:b};return _evPickOpts;
+  let k=[];
+  try{ const v=(await db.ref('trivia/categories').once('value')).val()||{}; k=Object.entries(v).filter(([id,c])=>c&&c.plannerTier==='karaoke'&&!c.archived).map(([id,c])=>({id,name:c.name||c.title||''})).filter(x=>x.name).sort(nm); }catch(e){console.warn('Karaoke lists not readable',e);}
+  _evPickOpts={trivia:t,bingo:b,karaoke:k};return _evPickOpts;
 }
 function evNeedsInit(venueId,dk){
   const box=document.getElementById('gig-needs-box');if(!box)return;
   if(plannerMode!=='events'){box.style.display='none';evNeedsCtx=null;return;}
   const g=dk?evHqGig(venueId,dk):null;
-  evNeedsCtx={needBingo:!!(g&&g.needBingo),bingoRounds:(g&&g.bingoRounds)||1,needTrivia:!!(g&&g.needTrivia),triviaRounds:(g&&g.triviaRounds)||1,needKaraoke:!!(g&&g.needKaraoke),bingoPicks:(g&&g.bingoPicks)||[],triviaPicks:(g&&g.triviaPicks)||[]};
+  evNeedsCtx={needBingo:!!(g&&g.needBingo),bingoRounds:(g&&g.bingoRounds)||1,needTrivia:!!(g&&g.needTrivia),triviaRounds:(g&&g.triviaRounds)||1,needKaraoke:!!(g&&g.needKaraoke),bingoPicks:(g&&g.bingoPicks)||[],triviaPicks:(g&&g.triviaPicks)||[],karaokePick:(g&&g.karaokePick)||null};
   box.style.display='block';renderEvNeeds();
   evLoadPickOpts().then(()=>{if(evNeedsCtx)renderEvNeeds();});
 }
@@ -5450,12 +5452,12 @@ function evOptHtml(items,cur){
 }
 function renderEvNeeds(){
   const box=document.getElementById('gig-needs-box'),c=evNeedsCtx;if(!box||!c)return;
-  const o=_evPickOpts||{trivia:[],bingo:[]};
+  const o=_evPickOpts||{trivia:[],bingo:[],karaoke:[]};
   const rows=(kind,label,n,picks,items)=>Array.from({length:Math.max(1,n)},(_,i)=>`<div style="display:flex;gap:8px;align-items:center;margin:5px 0 0 22px"><span style="width:95px;font-size:12px;color:var(--text2)">${label} ${i+1}</span><select class="form-input" style="flex:1" onchange="evPick('${kind}',${i},this.value)">${evOptHtml(items,picks[i])}</select></div>`).join('');
   box.innerHTML=`<label class="form-label">What this event needs</label>
     <div style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:4px"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${c.needBingo?'checked':''} onchange="evNeedTog('needBingo',this.checked)"> Bingo</label>${c.needBingo?`<span style="font-size:12px">rounds <input type="number" min="1" class="form-input" style="width:64px;display:inline-block" value="${c.bingoRounds}" onchange="evNeedRounds('bingoRounds',this.value)"></span>`:''}</div>${c.needBingo?rows('bingo','Bingo round',c.bingoRounds,c.bingoPicks,o.bingo):''}
     <div style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:8px"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${c.needTrivia?'checked':''} onchange="evNeedTog('needTrivia',this.checked)"> Trivia</label>${c.needTrivia?`<span style="font-size:12px">rounds <input type="number" min="1" class="form-input" style="width:64px;display:inline-block" value="${c.triviaRounds}" onchange="evNeedRounds('triviaRounds',this.value)"></span>`:''}</div>${c.needTrivia?rows('trivia','Trivia round',c.triviaRounds,c.triviaPicks,o.trivia):''}
-    <div style="margin-top:8px;font-size:13px"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${c.needKaraoke?'checked':''} onchange="evNeedTog('needKaraoke',this.checked)"> Karaoke list</label></div>`;
+    <div style="margin-top:8px;font-size:13px"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${c.needKaraoke?'checked':''} onchange="evNeedTog('needKaraoke',this.checked)"> Karaoke list</label></div>${c.needKaraoke?`<div style="display:flex;gap:8px;align-items:center;margin:5px 0 0 22px"><span style="width:95px;font-size:12px;color:var(--text2)">Karaoke list</span><select class="form-input" style="flex:1" onchange="evPickK(this.value)">${evOptHtml(o.karaoke||[],c.karaokePick)}</select></div>`:''}`;
 }
 function evNeedTog(k,v){if(!evNeedsCtx)return;evNeedsCtx[k]=!!v;renderEvNeeds();}
 function evNeedRounds(k,v){if(!evNeedsCtx)return;evNeedsCtx[k]=Math.max(1,parseInt(v)||1);renderEvNeeds();}
@@ -5464,10 +5466,11 @@ function evPick(kind,i,val){
   const arr=(evNeedsCtx[key]||[]).slice();while(arr.length<=i)arr.push(null);
   const it=items.find(x=>x.id===val);arr[i]=val?{id:val,name:it?it.name:((arr[i]&&arr[i].name)||'')}:null;evNeedsCtx[key]=arr;
 }
+function evPickK(val){ if(!evNeedsCtx)return; const it=((_evPickOpts||{}).karaoke||[]).find(x=>x.id===val); evNeedsCtx.karaokePick=val?{id:val,name:it?it.name:((evNeedsCtx.karaokePick&&evNeedsCtx.karaokePick.name)||'')}:null; }
 function evNeedsPayload(){
   const c=evNeedsCtx;if(!c)return null;
   const fit=(k,n)=>Array.from({length:Math.max(1,n)},(_,i)=>(c[k]||[])[i]||null);
-  return {needBingo:!!c.needBingo,bingoRounds:c.needBingo?c.bingoRounds:0,needTrivia:!!c.needTrivia,triviaRounds:c.needTrivia?c.triviaRounds:0,needKaraoke:!!c.needKaraoke,bingoPicks:c.needBingo?fit('bingoPicks',c.bingoRounds):[],triviaPicks:c.needTrivia?fit('triviaPicks',c.triviaRounds):[]};
+  return {needBingo:!!c.needBingo,bingoRounds:c.needBingo?c.bingoRounds:0,needTrivia:!!c.needTrivia,triviaRounds:c.needTrivia?c.triviaRounds:0,needKaraoke:!!c.needKaraoke,karaokePick:c.needKaraoke?(c.karaokePick||null):null,bingoPicks:c.needBingo?fit('bingoPicks',c.bingoRounds):[],triviaPicks:c.needTrivia?fit('triviaPicks',c.triviaRounds):[]};
 }
 function saveGig(){
   const venueId = document.getElementById('gig-venue').value;
