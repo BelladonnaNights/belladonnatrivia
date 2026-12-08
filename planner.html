@@ -2086,18 +2086,21 @@ function hqNeedsFor(venueName,dk){
   const n=x=>(x||'').toString().trim().toLowerCase();
   const g=(_hqGigsRaw||[]).find(x=>x.date===dk&&n(x.venue)===n(venueName)&&x.status!=='cancelled'&&(x.needBingo||x.needTrivia||x.needKaraoke));
   if(!g)return '';
+  const pn=(kind,p)=>{const it=((_evPickOpts||{})[kind]||[]).find(y=>y.id===p.id);return it?it.name:(p.name||'');};
+  const f=(kind,arr)=>(arr||[]).filter(y=>y&&y.id).map(y=>pn(kind,y)).filter(Boolean).join(', ');
   const a=[];
   if(g.needBingo)a.push('Bingo '+(g.bingoRounds||1)+' round'+((g.bingoRounds||1)>1?'s':''));
   if(g.needTrivia)a.push('Trivia '+(g.triviaRounds||1)+' round'+((g.triviaRounds||1)>1?'s':''));
-  if(g.needKaraoke)a.push('Karaoke list'+((g.karaokePick&&g.karaokePick.name)?': '+g.karaokePick.name:''));
-  const f=x=>(x||[]).filter(y=>y&&y.name).map(y=>y.name).join(', ');
-  if(f(g.bingoPicks)||f(g.triviaPicks))a.push('['+[f(g.bingoPicks)?'Bingo: '+f(g.bingoPicks):'',f(g.triviaPicks)?'Trivia: '+f(g.triviaPicks):''].filter(Boolean).join(' \u00B7 ')+']');
-  return a.join(' \u00B7 ');
+  if(g.needKaraoke)a.push('Karaoke list'+((g.karaokePick&&g.karaokePick.id&&pn('karaoke',g.karaokePick))?': '+pn('karaoke',g.karaokePick):''));
+  const bp=f('bingo',g.bingoPicks),tp=f('trivia',g.triviaPicks);
+  if(bp||tp)a.push('['+[bp?'Bingo: '+bp:'',tp?'Trivia: '+tp:''].filter(Boolean).join(' · ')+']');
+  return a.join(' · ');
 }
 let _hqMirrorStarted=false,_hqMirrorTimer=null,_hqGigsRaw=[];
 function startHqGigMirror(){
   if(_hqMirrorStarted||typeof dbFs==='undefined')return;
   _hqMirrorStarted=true;
+  try{ evLoadPickOpts().then(()=>{ try{ if(typeof renderDayBoxes==='function') renderDayBoxes(); }catch(e){} }); }catch(e){}
   try{
     dbFs.collection('gig_schedule').onSnapshot(snap=>{
       _hqGigsRaw=snap.docs.map(d=>Object.assign({id:d.id},d.data()));
