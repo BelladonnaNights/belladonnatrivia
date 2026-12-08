@@ -680,9 +680,10 @@ a{color:inherit}
     <label class="form-label">Note (optional)</label>
     <input type="text" class="form-input" id="gig-note" placeholder="e.g. cancelled — Mariners game">
     <div id="gig-big-wrap" style="display:none;margin-top:10px">
-      <label style="display:flex;gap:8px;align-items:center;cursor:pointer;font-size:13px"><input type="checkbox" id="gig-big" onchange="document.getElementById('gig-bigname').style.display=this.checked?'block':'none'"> Big night: post this on social media (shows in HQ and Clio)</label>
+      <label style="display:flex;gap:8px;align-items:center;cursor:pointer;font-size:13px"><input type="checkbox" id="gig-big" onchange="document.getElementById('gig-bigname').style.display=this.checked?'block':'none'"> Venue Event: post this on social media (shows in HQ and Clio)</label>
       <input type="text" class="form-input" id="gig-bigname" placeholder="Event name for the posts, e.g. Gothic Masquerade (optional)" style="display:none;margin-top:6px">
     </div>
+    <div id="gig-needs" style="display:none;margin-top:10px;font-size:13px;color:#AC797B"></div>
     <div id="gig-campaign" class="camp-box" style="display:none"></div>
     <div id="gig-venue-note" style="display:none;margin-top:8px;padding:8px 10px;border:1px solid var(--gold);border-radius:8px;color:var(--gold);font-size:12.5px"></div>
     <div class="modal-actions">
@@ -2081,6 +2082,16 @@ function onListenerError(label){
 //  It only ADDS what's missing — it never overwrites a theme, note or host you've
 //  already set in the Planner. The other direction (Planner → HQ) is read by HQ.
 // ═══════════════════════════════════════════════
+function hqNeedsFor(venueName,dk){
+  const n=x=>(x||'').toString().trim().toLowerCase();
+  const g=(_hqGigsRaw||[]).find(x=>x.date===dk&&n(x.venue)===n(venueName)&&x.status!=='cancelled'&&(x.needBingo||x.needTrivia||x.needKaraoke));
+  if(!g)return '';
+  const a=[];
+  if(g.needBingo)a.push('Bingo '+(g.bingoRounds||1)+' round'+((g.bingoRounds||1)>1?'s':''));
+  if(g.needTrivia)a.push('Trivia '+(g.triviaRounds||1)+' round'+((g.triviaRounds||1)>1?'s':''));
+  if(g.needKaraoke)a.push('Karaoke list');
+  return a.join(' \u00B7 ');
+}
 let _hqMirrorStarted=false,_hqMirrorTimer=null,_hqGigsRaw=[];
 function startHqGigMirror(){
   if(_hqMirrorStarted||typeof dbFs==='undefined')return;
@@ -2088,6 +2099,7 @@ function startHqGigMirror(){
   try{
     dbFs.collection('gig_schedule').onSnapshot(snap=>{
       _hqGigsRaw=snap.docs.map(d=>Object.assign({id:d.id},d.data()));
+      try{ if(typeof renderDayBoxes==='function') renderDayBoxes(); }catch(e){}
       clearTimeout(_hqMirrorTimer);
       _hqMirrorTimer=setTimeout(()=>mirrorHqGigsToPlanner().catch(e=>console.warn('HQ mirror failed:',e)),1200);
     },err=>console.warn('Could not read HQ gig schedule for the mirror:',err&&err.message));
@@ -3317,7 +3329,7 @@ function openDayAgenda(dk){
     const label = g && g.themeName ? escapeHtml(g.themeName) : g && g.status==='cancelled' ? 'Cancelled' : (modeOfVenue(it.venueId)==='karaoke' ? 'Regular karaoke' : 'Unplanned');
     const round3 = g && g.round3Name ? ` · ♪ ${escapeHtml(g.round3Name)}` : '';
     return `<div class="tl-row" style="grid-template-columns:1fr 90px 64px">
-      <div style="font-size:12.5px">${escapeHtml(it.venueName)}<br><span class="empty-cell" style="font-style:normal;color:var(--text2)">${label}${round3}</span>${g&&g.venueNote?`<br><span style="color:var(--gold);font-size:11.5px">★ Venue note: ${escapeHtml(g.venueNote)}</span>`:''}${campPickLine(it.venueName,dk)}</div>
+      <div style="font-size:12.5px">${escapeHtml(it.venueName)}<br><span class="empty-cell" style="font-style:normal;color:var(--text2)">${label}${round3}</span>${g&&g.venueNote?`<br><span style="color:var(--gold);font-size:11.5px">★ Venue note: ${escapeHtml(g.venueNote)}</span>`:''}${(()=>{const nd=hqNeedsFor(it.venueName,dk);return nd?`<br><span style="color:#AC797B;font-size:11.5px">Needs: ${escapeHtml(nd)}</span>`:'';})()}${campPickLine(it.venueName,dk)}</div>
       <span class="badge badge-${(g&&(g.status==='cancelled'||g.themeName||modeOfVenue(it.venueId)==='events'))?(g.status||'planned'):'empty'}">${(g&&(g.status==='cancelled'||g.themeName||modeOfVenue(it.venueId)==='events'))?(g.status||'planned'):'unplanned'}</span>
       <button class="btn btn-ghost btn-sm" onclick="closeModal('day-agenda-overlay');openGigModal('${it.venueId}','${dk}')">Edit</button>
     </div>`;
@@ -3351,7 +3363,7 @@ function renderDayBoxes(){
         const hostHtml = !hostName ? '<span style="color:var(--text3)">no host</span>'
           : fillIn ? `<span style="text-decoration:line-through;color:var(--text3)">${escapeHtml(v.host)}</span><br><span style="color:#c9a0dc;margin-left:12px">${escapeHtml(gig.host)}</span>`
           : escapeHtml(hostName);
-        return `<div class="daybox-item" style="cursor:pointer" onclick="openGigModal('${it.venueId}','${dk}')">${escapeHtml(v.name||it.venueName)}<small>${dispTime((gig&&gig.time)||v.time)} — ${label}${round3}${gig&&gig.venueNote?' <span style="color:var(--gold)" title="'+escapeHtml(gig.venueNote)+'">★</span>':''}</small><small style="color:var(--text2)">${hostHtml}</small>${campPickMini(v.name||it.venueName,dk)}</div>`;
+        return `<div class="daybox-item" style="cursor:pointer" onclick="openGigModal('${it.venueId}','${dk}')">${escapeHtml(v.name||it.venueName)}<small>${dispTime((gig&&gig.time)||v.time)} — ${label}${round3}${gig&&gig.venueNote?' <span style="color:var(--gold)" title="'+escapeHtml(gig.venueNote)+'">★</span>':''}</small><small style="color:var(--text2)">${hostHtml}</small>${(()=>{const nd=hqNeedsFor(v.name||it.venueName,dk);return nd?'<small style="color:#AC797B">Needs: '+escapeHtml(nd)+'</small>':'';})()}${campPickMini(v.name||it.venueName,dk)}</div>`;
       }).join('') : '<div class="daybox-item" style="color:var(--text3)">Nothing scheduled</div>'}
     </div>`;
   }).join('');
@@ -4954,6 +4966,7 @@ function openGigModal(venueId, dateKey){
   document.getElementById('gig-bigname').value = (existing && existing.bigName) || '';
   document.getElementById('gig-bigname').style.display = (existing && existing.bigNight) ? 'block' : 'none';
   document.getElementById('gig-clear-btn').style.display = existing ? 'inline-block' : 'none';
+  { const gn=document.getElementById('gig-needs'),nd=dateKey?hqNeedsFor(((state.venues||{})[venueId]||{}).name,dateKey):''; if(gn){ gn.style.display=nd?'block':'none'; gn.textContent=nd?'This event needs: '+nd+' (set in HQ or Clio)':''; } }
   renderGigWarnings();
   renderGigSchedulePreview();
   openModal('gig-modal-overlay');
