@@ -4654,9 +4654,10 @@ function setMode(m){
 $$('.modeSw button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
 
 /* ── EVENTS: which Bingo list / Trivia game goes in each round of each event (saved on the HQ schedule gig) ── */
-const EV = { gigs: [], on: false };
+const EV = { gigs: [], on: false, kar: [] };
 function startEvents(){
   if (EV.on) return; EV.on = true;
+  rget(rref(rtdb, 'trivia/categories')).then(sn => { const v = sn.val() || {}; EV.kar = Object.entries(v).filter(([id, c]) => c && c.plannerTier === 'karaoke' && !c.archived).map(([id, c]) => ({ id, name: c.name || c.title || '' })).filter(x => x.name).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })); if (B.mode === 'events') renderEvents(); }).catch(() => {});
   onSnapshot(collection(db, 'gig_schedule'), snap => {
     EV.gigs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     if (B.mode === 'events' && !document.activeElement?.matches?.('#evList select')) renderEvents();
@@ -4683,13 +4684,14 @@ function renderEvents(){
     let h = `<div style="border:1px solid var(--border2);border-radius:12px;padding:14px 16px;margin-bottom:12px;background:var(--surface)"><div style="font-family:var(--cinzel);letter-spacing:.06em">${esc(g.bigName || g.kind || 'Event')}</div><div class="hint" style="margin:2px 0 8px">${esc(dt)} · ${esc(g.venue || '')}</div>`;
     if (g.needBingo) for (let i = 0; i < Math.max(1, g.bingoRounds || 1); i++) h += row(g, 'bingo', i, 'Bingo round', bl);
     if (g.needTrivia) for (let i = 0; i < Math.max(1, g.triviaRounds || 1); i++) h += row(g, 'trivia', i, 'Trivia round', tc);
-    if (g.needKaraoke) h += '<div style="margin:6px 0;color:var(--text2)">Karaoke list needed</div>';
+    if (g.needKaraoke) h += `<div style="display:flex;gap:10px;align-items:center;margin:6px 0"><span style="width:110px;flex:none;color:var(--text2)">Karaoke list</span><select data-ev="${esc(g.id)}|karaoke|0" style="flex:1;background:var(--surface2);color:var(--text);border:1px solid var(--border2);border-radius:8px;padding:7px 9px;font:13px var(--font)">${evOpts(EV.kar, g.karaokePick || null)}</select></div>`;
     return h + '</div>';
   }).join('');
 }
 document.addEventListener('change', async e => {
   const t = e.target; if (!t.dataset || !t.dataset.ev) return;
   const [id, kind, iS] = t.dataset.ev.split('|'), i = +iS, g = EV.gigs.find(x => x.id === id); if (!g) return;
+  if (kind === 'karaoke'){ const it = EV.kar.find(x => x.id === t.value), val = t.value ? { id: t.value, name: it ? it.name : '' } : null; g.karaokePick = val; try { await updateDoc(doc(db, 'gig_schedule', id), { karaokePick: val }); toast('Saved'); } catch (err) { toast('Not saved: ' + err.message); } return; }
   const key = kind === 'bingo' ? 'bingoPicks' : 'triviaPicks', n = Math.max(1, (kind === 'bingo' ? g.bingoRounds : g.triviaRounds) || 1);
   const arr = Array.from({ length: n }, (_, k) => (g[key] || [])[k] || null);
   const src = kind === 'bingo' ? (B.lists && B.lists.get(t.value)) : (S.cats && S.cats.get(t.value));
