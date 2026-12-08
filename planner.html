@@ -2090,6 +2090,8 @@ function hqNeedsFor(venueName,dk){
   if(g.needBingo)a.push('Bingo '+(g.bingoRounds||1)+' round'+((g.bingoRounds||1)>1?'s':''));
   if(g.needTrivia)a.push('Trivia '+(g.triviaRounds||1)+' round'+((g.triviaRounds||1)>1?'s':''));
   if(g.needKaraoke)a.push('Karaoke list');
+  const f=x=>(x||[]).filter(y=>y&&y.name).map(y=>y.name).join(', ');
+  if(f(g.bingoPicks)||f(g.triviaPicks))a.push('['+[f(g.bingoPicks)?'Bingo: '+f(g.bingoPicks):'',f(g.triviaPicks)?'Trivia: '+f(g.triviaPicks):''].filter(Boolean).join(' \u00B7 ')+']');
   return a.join(' \u00B7 ');
 }
 let _hqMirrorStarted=false,_hqMirrorTimer=null,_hqGigsRaw=[];
