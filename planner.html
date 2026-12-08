@@ -3778,6 +3778,15 @@ function qsShiftWeeks(n){
   const rows = document.getElementById('qs-rows'); if(rows) rows.scrollTop = 0;
 }
 function openQuickSchedule(venueId, startDateKey){
+  { // An Events night is planned in the event window (needs, rounds and what goes in each), not the weekly category grid.
+    const v0=(state.venues||{})[venueId]||{}, m0=v0._mode||plannerMode;
+    if(m0==='events'){
+      const dk=startDateKey||oneOffNext(venueId,v0)||'', real=v0._realId||venueId;
+      if(plannerMode==='events'){ openGigModal(real,dk||null); }
+      else{ enterContext('events'); let tries=0; const go=()=>{ if(((allData.venues.events||{})[real])||tries++>25) setTimeout(()=>openGigModal(real,dk||null),60); else setTimeout(go,120); }; go(); }
+      return;
+    }
+  }
   venueId = primaryVenueId(venueId);
   currentVenueDetailId = venueId; // reuse vdInlineSave / bulk-fill logic as-is
   qsStartOverride = startDateKey || null;
