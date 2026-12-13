@@ -576,6 +576,7 @@ textarea::placeholder{color:#8a8a8a !important}
             <span id="bStats" class="bStats"></span>
             <span id="bArch" class="tag hidden">Archived</span>
             <select id="bSub" title="Sub-section in the sidebar (for example Christmas)"></select>
+            <select id="bKind" title="What kind of bingo list this is"><option value="songs">Music Bingo list</option><option value="themed">Themed Bingo list</option></select>
           </div>
           <div class="tools">
             <input id="bQ" placeholder="Search songs…" autocomplete="off" style="width:200px;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius);padding:9px 13px;color:var(--text);font:14px var(--font);outline:none">
@@ -4833,6 +4834,7 @@ function renderBingoAll(){
   nm.readOnly = special;
   if (special){ nm.value = isCat ? 'My whole catalog' : 'Everything I’m missing'; $('#bArch').classList.add('hidden'); }
   else { if (document.activeElement !== nm) nm.value = l.name; $('#bArch').classList.toggle('hidden', !l.archived); }
+  { const bk = $('#bKind'); bk.classList.toggle('hidden', special); if (!special) bk.value = l.themed ? 'themed' : 'songs'; }
   { const ss = $('#bSub'); ss.classList.toggle('hidden', special);
     if (!special){ const cur = String(l.subgroup || '').trim(), names = [...new Set([...B.lists.values()].map(x => String(x.subgroup || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
       if (cur && !names.includes(cur)) names.push(cur);
@@ -5499,6 +5501,12 @@ function openIndexLink(listId){
   openModal({ title: 'Bingo index — ' + l.name, body, actions: [{ label: 'Close', onClick: closeModal }] });
   loadIndexCats().then(render);
 }
+$('#bKind').addEventListener('change', async e => {
+  const id = B.curId, l = B.lists.get(id); if (!l) return; const th = e.target.value === 'themed';
+  if (!!l.themed === th) return;
+  await run(() => updateDoc(bListRef(id), { themed: th, showOnPlayer: !th, updatedAt: serverTimestamp() }));
+  toast('\u201c' + l.name + '\u201d is now a ' + (th ? 'Themed' : 'Music') + ' Bingo list.' + (linkedCatsOf(id).length ? ' Its linked category needs to be the same type \u2014 use the Bingo index button to link or create a matching one.' : ''));
+});
 $('#bShowPlayer').addEventListener('change', async e => { const id = B.curId, l = B.lists.get(id); if (!l) return; const on = e.target.checked; await run(() => updateDoc(bListRef(id), { showOnPlayer: on, updatedAt: serverTimestamp() })); toast(on ? '\u201c' + l.name + '\u201d will show on the Bingo Media Player.' : '\u201c' + l.name + '\u201d is hidden from the Bingo Media Player.'); });
 $('#bIndexLink').addEventListener('click', () => { if (B.curId && B.lists.has(B.curId)) openIndexLink(B.curId); });
 
