@@ -4306,10 +4306,11 @@ async function mirrorToPlayer(){
     }
     const ups = {};
     for (const l of B.lists.values()){
+      if (l.themed) continue;
       const sg = pubSig(l);
       if (PUB.sig.get(l.id) !== sg) ups[l.id] = { name: l.name, archived: !!l.archived, showOnPlayer: l.showOnPlayer !== false, order: Number(l.order) || 0, songs: pubSongs(l), sig: sg, updatedAt: Date.now() };
     }
-    for (const id of [...PUB.sig.keys()]) if (!B.lists.has(id)) ups[id] = null;
+    for (const id of [...PUB.sig.keys()]) if (!B.lists.has(id) || B.lists.get(id).themed) ups[id] = null;
     const ids = Object.keys(ups); changedIds = ids;
     if (ids.length){
       await rupdate(rref(rtdb, 'bingo/vaultLists'), ups);
@@ -4719,6 +4720,7 @@ function renderBingoSide(){
     <button class="bList ${B.curId === MISSING ? 'active' : ''}" data-bid="${MISSING}"><div class="row1"><span class="nm">⚑ Everything I'm missing</span><span class="ct"><b>${uniq.length}</b> songs</span></div></button></div>`;
   const list = sortedLists();
   const bBtn = l => {
+    if (l.themed) return `<button class="bList ${l.id === B.curId ? 'active' : ''} ${l.archived ? 'arch' : ''}" data-bid="${l.id}"><div class="row1"><span class="nm">${esc(l.name)} <em style="font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);font-style:normal">Themed</em></span><span class="ct"><b>${(l.songs || []).length}</b> items</span></div></button>`;
     const s = listStats(l), pct = s.total ? Math.round(s.have / s.total * 100) : 0;
     return `<button class="bList ${l.id === B.curId ? 'active' : ''} ${l.archived ? 'arch' : ''}" data-bid="${l.id}"><div class="row1"><span class="nm">${esc(l.name)}</span><span class="ct"><b>${s.have}</b> / ${s.total}</span></div><div class="bBar ${s.total && s.have === s.total ? 'full' : ''}"><i style="width:${pct}%"></i></div></button>`;
   };
@@ -4818,11 +4820,15 @@ function renderBingoAll(){
   if (!show) return;
   const nm = $('#bName');
   $('#bAdd').classList.toggle('hidden', special); $('#bImport').classList.toggle('hidden', special);
+  const TH = !!(l && l.themed && !special);
+  ['bTags','bSort','bTax','bExtras','bEditText'].forEach(id => { const b = document.getElementById(id); if (b && TH) b.classList.add('hidden'); });
   $('#bIndexLink').classList.toggle('hidden', special); $('#bMore').classList.toggle('hidden', special); $('#bEditText').classList.toggle('hidden', special); $('#bExtras').classList.toggle('hidden', special);
   if (!special) updateIndexBtn();
   { const sw = $('#bShowWrap'), sc = $('#bShowPlayer'); if (sw){ sw.classList.toggle('hidden', special); if (sc && !special) sc.checked = !l || l.showOnPlayer !== false; } }
   if (!special) $('#bExtras').textContent = 'Extras' + ((l.extras || []).length ? ' (' + l.extras.length + ')' : '');
   $('#bExportMissing').classList.toggle('hidden', !special);
+  if (TH){ ['bTags','bSort','bTax','bExtras','bEditText','bNewSongs'].forEach(id => { const b = document.getElementById(id); if (b) b.classList.add('hidden'); }); $('#bShowWrap').classList.add('hidden'); }
+  else { ['bTags','bSort','bTax'].forEach(id => { const b = document.getElementById(id); if (b) b.classList.remove('hidden'); }); }
   { const nb = $('#bNewSongs'), n = newSongLines().length; nb.classList.toggle('hidden', !isCat); nb.textContent = 'New songs' + (n ? ' (' + n.toLocaleString() + ')' : ''); }
   nm.readOnly = special;
   if (special){ nm.value = isCat ? 'My whole catalog' : 'Everything I’m missing'; $('#bArch').classList.add('hidden'); }
@@ -4834,7 +4840,9 @@ function renderBingoAll(){
   const rows = currentRows();
   const have = rows.filter(isOwned).length, nLists = activeListCount();
   let stats;
-  if (isCat){
+  if (TH){
+    stats = `<b>${rows.length}</b> item${rows.length === 1 ? '' : 's'}` + (rows.length < 25 ? ' &middot; <span style="color:#e05050">needs at least 25 to play</span>' : '');
+  } else if (isCat){
     const onList = rows.filter(r => r.lists.length).length;
     stats = `<b>${rows.length.toLocaleString()}</b> song${rows.length === 1 ? '' : 's'} in your catalog &middot; <b>${onList.toLocaleString()}</b> on at least one bingo list &middot; <b>${(rows.length - onList).toLocaleString()}</b> on none` + (B.cat.size > B.catSongs.length && B.catCount ? ' &middot; <i>older import: re-import your catalog once to see every song name</i>' : '');
   } else if (isMissing){
@@ -4844,7 +4852,7 @@ function renderBingoAll(){
   }
   $('#bStats').innerHTML = stats;
   $$('#bFilter .pill').forEach(p => p.classList.toggle('on', p.dataset.f === B.filter));
-  $('#bFilter').style.display = isCat ? 'none' : '';
+  $('#bFilter').style.display = (isCat || TH) ? 'none' : '';
   $$('#bFilter .pill').forEach(p => { const f = p.dataset.f; p.classList.toggle('hidden', isMissing ? (f === 'have' || f === 'missing') : false); });
   $('#bExportMissing').textContent = isCat ? 'Export catalog CSV' : 'Export CSV';
   const qq = (B.songQ || '').toLowerCase().trim();
@@ -4858,6 +4866,7 @@ function renderBingoAll(){
   if (capped) shown = shown.slice(0, B.limit);
   const wrap = $('#bGridWrap'), st = wrap.scrollTop;
   const BPM = '<th class="ck" title="Tick once you\u2019ve searched for this song on BPM Supreme \u2014 it ticks everywhere the song appears">BPM</th>';
+  if (TH) $('#bGrid thead').innerHTML = `<tr><th>#</th><th>Item</th><th>Picture link</th><th>Whisper</th><th></th></tr>`; else
   $('#bGrid thead').innerHTML = special
     ? `<tr><th>#</th>${isCat ? '' : '<th>In catalog</th>'}${isMissing ? BPM : ''}${isCat ? catSortTh() : '<th>Song</th><th>Artist</th>'}<th title="Release year. The decade fills in from it.">Year</th><th>Movie / show</th><th title="How many of your bingo lists have this song">On lists</th>${isMissing ? '<th title="How many of your bingo lists do NOT have this song">Not on</th>' : ''}<th>${isMissing ? 'Which lists' : 'Lists it’s on'}</th></tr>`
     : `<tr><th>#</th><th>In catalog</th>${BPM}<th>Song</th><th>Artist</th><th title="Release year. The decade fills in from it.">Year</th><th class="on" data-rsort="1" style="cursor:pointer;color:var(--gold)" title="How many of your OTHER bingo lists also have this song \u2014 click to put the songs on the most lists first">On other lists${B.rowSort ? ' \u25bc' : ' \u21c5'}</th><th>Movie / show</th><th>Category</th><th>Subcategory</th><th>Tags</th><th title="Host-only tidbit shown under the song in the Bingo app. Never printed on cards.">Whisper</th><th></th></tr>`;
@@ -4865,7 +4874,7 @@ function renderBingoAll(){
   { const add = x => { const hit = B.searched.has(x._k) || isBpmFile(x) || x.bpm; if (!hit) return; const a = normSong(x.a); if (!a) return; for (const ak of new Set([a, ...artParts(x.a)])) (bpmMap.get(ak) || bpmMap.set(ak, []).get(ak)).push({ k: x._k, tk: x._tk }); }; for (const l of B.lists.values()) l.songs.forEach(add); B.catSongs.forEach(add); }
   const hasOtherBpm = r => [normSong(r.a), ...artParts(r.a)].some(ak => { const arr = bpmMap.get(ak); return !!arr && arr.some(e => e.k !== r._k && e.tk !== r._tk); });   /* "Marvin Gaye" counts for "Marvin Gaye & Tammi Terrell" and the other way round */
   const yrCell = r => { const e = B.years.get(yrKey(r)), y = e ? e.y : 0; return `<td class="yr"><input type="text" data-yr="${yrKey(r)}" value="${y || ''}" inputmode="numeric" maxlength="4" style="width:58px" title="${e && e.m ? 'Typed in by hand \u2014 a catalog import will never change it' : 'Release year. Type one to set it.'}" autocomplete="off"><span class="yrd">${decadeOf(y)}</span></td>`; };
-  $('#bGrid tbody').innerHTML = shown.map(r => {
+  $('#bGrid tbody').innerHTML = TH ? shown.map(r => `<tr data-i="${r.idx}"><td class="n">${r.idx + 1}</td><td><input type="text" data-f="t" value="${esc(r.t)}" spellcheck="false" autocomplete="off"></td><td><input type="text" data-f="a" value="${esc(r.a)}" spellcheck="false" autocomplete="off"></td><td><input type="text" data-f="w" value="${esc(r.w || '')}" spellcheck="false" autocomplete="off"></td><td class="x"><button data-del="${r.idx}" title="Remove this item from the list">\u2715</button></td></tr>`).join('') : shown.map(r => {
     const own = isOwned(r);
     const ck = `<td class="ck"><input type="checkbox" data-k="${r._k}" ${own ? 'checked' : ''} title="${own ? 'In your catalog — uncheck to remove it from every list' : 'Tick when this song is in your catalog — it ticks on every list'}"></td>`;
     const bpmIc = hasOtherBpm(r) ? artIcons(r.a, 'bpm') : '';
@@ -4889,7 +4898,7 @@ function renderBingoAll(){
   const none = !shown.length;
   $('#bNone').classList.toggle('hidden', !none);
   $('#bNone').textContent = !rows.length
-    ? (isCat ? 'Your catalog is empty — click “Import my catalog”, or tick songs on a list.' : isMissing ? (B.lists.size ? 'Every song on your lists is in your catalog. 🎉' : 'Add some bingo lists first.') : 'No songs yet — click “Import songs” to paste a list in, or “+ Add song”.')
+    ? (isCat ? 'Your catalog is empty — click “Import my catalog”, or tick songs on a list.' : isMissing ? (B.lists.size ? 'Every song on your lists is in your catalog. 🎉' : 'Add some bingo lists first.') : (TH ? 'No items yet \u2014 click \u201cImport songs\u201d to paste your items in, or \u201c+ Add song\u201d.' : 'No songs yet — click “Import songs” to paste a list in, or “+ Add song”.'))
     : 'No songs match.';
   const mr = $('#bMoreRows'); mr.classList.toggle('hidden', !capped);
   if (capped) mr.innerHTML = `Showing ${B.limit.toLocaleString()} of ${total.toLocaleString()} — <button class="btn ghost sm" id="bShowMore">Show 500 more</button> <button class="btn ghost sm" id="bShowAll">Show all</button>`;
@@ -5122,7 +5131,7 @@ async function renameBingoSub(key){
 $('#bAdd').addEventListener('click', () => {
   const l = B.lists.get(B.curId); if (!l) return;
   const body = document.createElement('div');
-  body.innerHTML = `<label class="fld">Song title<input type="text" id="bsT" autocomplete="off"></label><label class="fld">Artist<input type="text" id="bsA" autocomplete="off"></label><p class="hint" id="bsMsg" style="margin:0">Press Enter to add it and keep going.</p>`;
+  body.innerHTML = `<label class="fld">${l.themed ? 'Item (word, phrase or emoji)' : 'Song title'}<input type="text" id="bsT" autocomplete="off"></label><label class="fld">${l.themed ? 'Picture link (optional)' : 'Artist'}<input type="text" id="bsA" autocomplete="off"></label><p class="hint" id="bsMsg" style="margin:0">Press Enter to add it and keep going.</p>`;
   const add = () => {
     const t = $('#bsT').value.trim(), a = $('#bsA').value.trim(); if (!t) { $('#bsT').focus(); return; }
     const cur = B.lists.get(l.id); const songs = cur.songs.map(x => sBase(x));
@@ -5214,14 +5223,16 @@ function songsFromCSV(text, order){
 function openBingoImport(addTo){
   const l = addTo ? B.lists.get(addTo) : null;
   const body = document.createElement('div'); body.className = 'bImp';
-  body.innerHTML = (l ? '' : `<label class="fld">List name<input type="text" id="biName" placeholder="e.g. 90s Pop, Halloween Bingo…" autocomplete="off"></label>`) +
+  body.innerHTML = (l ? '' : `<label class="fld">List name<input type="text" id="biName" placeholder="e.g. 90s Pop, Halloween Bingo…" autocomplete="off"></label><label class="fld">List type<select id="biKind"><option value="songs">Songs (Music Bingo)</option><option value="themed">Themed (words, phrases, emojis or pictures)</option></select></label>`) +
     `<div class="two"><label class="fld">Each line looks like<select id="biOrder"><option value="song">Song – Artist</option><option value="full">Song – Artist – Movie / Show (e.g. Hakuna Matata – Disney – The Lion King)</option><option value="artist">Artist – Song</option><option value="movie">Movie – Song – Category (e.g. Aladdin – A Whole New World – Disney)</option><option value="show">Song – Movie / Show (e.g. I’ll Be There for You – Friends)</option></select></label>
      <label class="fld">…or choose a CSV / text file<input type="file" id="biFile" accept=".csv,.txt,.tsv,text/*"></label></div>
      <label class="fld" style="margin-bottom:.4rem">Paste your songs — one per line (numbering at the start of a line is ignored)<textarea id="biText" placeholder="Don't Stop Believin' - Journey\nBohemian Rhapsody - Queen"></textarea></label>
      <p class="hint" id="biInfo" style="margin:0">Nothing pasted yet.</p>`;
+  const isThemed = () => l ? !!l.themed : (($('#biKind') || {}).value === 'themed');
   const parse = () => {
     const order = $('#biOrder').value, file = $('#biFile').files[0];
     let songs;
+    if (isThemed()) return parseThemedLines($('#biText').value);
     if (file && file._text != null && /\.csv$/i.test(file.name) && !$('#biText').value.trim()) songs = songsFromCSV(file._text, order);
     else songs = parseSongLines($('#biText').value, order);
     return songs.filter(s => s.t);
@@ -5231,7 +5242,7 @@ function openBingoImport(addTo){
     if (songs.length){
       const seen = new Set(); let dup = 0, inCat = 0;
       for (const s of songs){ const k = songKey(s.t, s.a); if (seen.has(k)) dup++; seen.add(k); if (isOwned({ _k: k, _tk: titleKey(s.t), _kl: looseKey(s.t, s.a), t: s.t, a: s.a })) inCat++; }
-      msg += ` <b>${inCat}</b> already in your catalog and will come in ticked.`; if (dup) msg += ` ${dup} repeat${dup === 1 ? '' : 's'} will be skipped.`;
+      if (!isThemed()) msg += ` <b>${inCat}</b> already in your catalog and will come in ticked.`; if (dup) msg += ` ${dup} repeat${dup === 1 ? '' : 's'} will be skipped.`;
     }
     $('#biInfo').innerHTML = msg;
   };
@@ -5250,13 +5261,15 @@ function openBingoImport(addTo){
       btn.disabled = true;
       const order = Math.max(0, ...[...B.lists.values()].map(x => Number(x.order) || 0)) + 1;
       const id = doc(collection(db, 'bingoLists')).id;
-      await run(() => setDoc(bListRef(id), { name, songs: cleanSongs(uniq), order, archived: false, showOnPlayer: true, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+      await run(() => setDoc(bListRef(id), { name, songs: cleanSongs(uniq), order, archived: false, showOnPlayer: !isThemed(), ...(isThemed() ? { themed: true } : {}), createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
       pushUndo('Created list \u201c' + name + '\u201d', async () => { await run(() => deleteDoc(bListRef(id))); if (B.curId === id){ B.curId = null; LS.set('bLast', null); } renderBingoAll(); });
       closeModal(); selectBingo(id);
       toast('Created “' + name + '” with ' + uniq.length + ' songs.');
     }
   };
   openModal({ title: l ? 'Import songs into ' + l.name : 'New bingo list', body, wide: false, actions: [{ label: 'Cancel', onClick: closeModal }, { label: l ? 'Add songs' : 'Create list', primary: true, onClick: go }] });
+  const kindUI = () => { const t = isThemed(); const o = $('#biOrder'); if (o && o.closest('label')) o.closest('label').style.display = t ? 'none' : ''; $('#biText').parentNode.firstChild.textContent = t ? 'Paste your items \u2014 one per line. Add a picture link after a | and a private note after ||' : 'Paste your songs \u2014 one per line (numbering at the start of a line is ignored)'; info(); };
+  if ($('#biKind')) $('#biKind').addEventListener('change', kindUI); kindUI();
   $('#biText').addEventListener('input', info); $('#biOrder').addEventListener('change', info);
   $('#biFile').addEventListener('change', async e => {
     const f = e.target.files[0]; if (!f) return;
@@ -5378,6 +5391,22 @@ $('#bExportMissing').addEventListener('click', () => B.curId === CATALOG ? expor
 
 /* ── Link bingo lists to categories in the Bingo index (bingo/landing/categories) ──
    A category carries vaultListId; the song text the game reads (category.songs) is rebuilt from the Vault list. */
+function themedText(songs){
+  return (songs || []).map(x => { const t = String(x.t || '').replace(/\|/g, '/').trim(), a = String(x.a || '').trim(), w = String(x.w || '').replace(/\|\|/g, ' ').trim();
+    if (!t && !/^https?:\/\//i.test(a)) return ''; return (t || '') + (/^https?:\/\//i.test(a) ? ' | ' + a : '') + (w ? ' || ' + w : ''); }).filter(Boolean).join('\n');
+}
+const listText = (l, fmt) => l.themed ? themedText(l.songs) : vaultSongsToText(l.songs, fmt);
+function parseThemedLines(text){
+  const seen = new Set(), out = [];
+  for (const raw of String(text || '').split(/\r?\n/)){
+    let [line, note] = raw.split('||'); line = (line || '').trim(); if (!line) continue;
+    const parts = line.split(/\s*\|\s*/), i = parts.findIndex(x => /^https?:\/\//i.test(x));
+    const pic = i >= 0 ? parts.splice(i, 1)[0] : '', t = parts.join(' / ').trim();
+    const k = (t + '|' + pic).toLowerCase(); if (seen.has(k) || (!t && !pic)) continue; seen.add(k);
+    out.push({ t, a: pic, ...(note && note.trim() ? { w: note.trim() } : {}) });
+  }
+  return out;
+}
 function vaultSongsToText(songs, fmt){
   // fmt 'show' (default) = Song – Movie/Show (falls back to the artist); 'artist' = Song – Artist (falls back to the movie/show)
   return (songs || []).map(x => {
@@ -5412,7 +5441,8 @@ async function syncLinkedCats(){
   for (const c of IDX.cats.values()){
     if (!c.vaultListId || c.classicBingo) continue;
     const l = B.lists.get(c.vaultListId); if (!l) continue;
-    const text = vaultSongsToText(l.songs, c.songFormat);
+    if (!!c.themedBingo !== !!l.themed) continue;
+    const text = listText(l, c.songFormat);
     if ((c.songs || '') !== text) ups['bingo/landing/categories/' + c.id + '/songs'] = text;
   }
   IDX.synced = true;
@@ -5423,7 +5453,7 @@ function openIndexLink(listId){
   const body = document.createElement('div'); body.className = 'bImp';
   const norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
   const render = () => {
-    const cats = [...IDX.cats.values()].filter(c => !c.classicBingo).sort((a, b) => String(a.title).localeCompare(String(b.title)));
+    const cats = [...IDX.cats.values()].filter(c => !c.classicBingo && !!c.themedBingo === !!l.themed).sort((a, b) => String(a.title).localeCompare(String(b.title)));
     const lk = linkedCatsOf(l.id);
     const sameName = cats.find(c => norm(c.title) === norm(l.name));
     const free = cats.filter(c => !c.vaultListId || c.vaultListId === l.id);
@@ -5437,7 +5467,7 @@ function openIndexLink(listId){
        <div style="border-top:1px solid var(--border);margin:16px 0 12px"></div>
        ${sameName && !sameName.vaultListId ? `<p class="hint" style="margin:0 0 8px">A category called “${esc(sameName.title)}” already exists — link it above instead of creating a duplicate.</p>` : ''}
        <button class="btn ghost" id="ixNew" ${sameName ? 'disabled' : ''}>➕ Create “${esc(l.name)}” in the Bingo index</button>
-       <p class="hint" style="margin:8px 0 0">Creates a live category with this list’s ${l.songs.length} songs. Add its banner image, genre tags and Spotify link in the Bingo index.</p>`;
+       <p class="hint" style="margin:8px 0 0">Creates a live ${l.themed ? 'Themed Bingo ' : ''}category with this list’s ${l.songs.length} ${l.themed ? 'items' : 'songs'}. Add its banner image, genre tags and Spotify link in the Bingo index.</p>`;
   };
   const refresh = async () => { await loadIndexCats(); render(); updateIndexBtn(); };
   const fail = e => { console.error(e); toast(/permission/i.test(e && e.message || '') ? 'The Bingo index blocked that — the Realtime Database rules need to allow this account to edit bingo/landing/categories.' : 'Something went wrong: ' + (e && e.message || e)); };
@@ -5454,13 +5484,13 @@ function openIndexLink(listId){
       if (un){ await rupdate(rref(rtdb, 'bingo/landing/categories/' + un.dataset.unlink), { vaultListId: null }); toast('Unlinked — the category keeps its current songs.'); await refresh(); return; }
       if (e.target.id === 'ixLink'){
         const id = $('#ixSel', body).value; if (!id){ toast('Pick a category first.'); return; }
-        await rupdate(rref(rtdb, 'bingo/landing/categories/' + id), { vaultListId: l.id, songs: vaultSongsToText(l.songs, (IDX.cats.get(id) || {}).songFormat) });
+        await rupdate(rref(rtdb, 'bingo/landing/categories/' + id), { vaultListId: l.id, songs: listText(l, (IDX.cats.get(id) || {}).songFormat) });
         toast('Linked — “' + (IDX.cats.get(id) || {}).title + '” now reads this list.'); await refresh(); return;
       }
       if (e.target.closest('#ixNew')){
         const id = 'cat_' + Date.now();
         const order = Math.max(-1, ...[...IDX.cats.values()].map(c => Number(c.order) || 0)) + 1;
-        await rset(rref(rtdb, 'bingo/landing/categories/' + id), { id, title: l.name, genres: [], genre: '', image: '', squareImage: '', songs: vaultSongsToText(l.songs), spotifyUrl: '', spotifyQrUrl: '', status: 'live', order, classicBingo: false, unified: true, venueMenu: { show: false, description: '', bannerUrl: '' }, vaultListId: l.id });
+        await rset(rref(rtdb, 'bingo/landing/categories/' + id), { id, title: l.name, genres: [], genre: '', image: '', squareImage: '', songs: listText(l), spotifyUrl: '', spotifyQrUrl: '', status: 'live', order, classicBingo: false, themedBingo: !!l.themed, unified: true, venueMenu: { show: false, description: '', bannerUrl: '' }, vaultListId: l.id });
         toast('Created “' + l.name + '” in the Bingo index' + (l.songs.length < 25 ? ' — it needs 25+ songs before it can be played.' : '.')); await refresh(); return;
       }
     } catch (err){ fail(err); }
