@@ -761,11 +761,11 @@ a{color:inherit}
           <option value="belladonna">Belladonna</option><option value="trivia-time">Trivia Time</option>
         </select></div>
     </div>
-    <label class="form-label">Host</label>
-    <input type="text" class="form-input" id="v-host" placeholder="Eddy, Miguel…">
+    <label class="form-label">Host <span style="opacity:.6;font-weight:normal">(assigned in HQ → Venues → Edit Venue)</span></label>
+    <input type="text" class="form-input" id="v-host" readonly>
     <label class="form-label">Notes</label>
     <textarea class="form-textarea" id="v-notes" rows="2"></textarea>
-    <div style="font-size:11px;color:var(--text3);margin:0.4rem 0;" id="v-slots-hint">Pay, status, source, host and notes apply to every night added here — edit an individual night afterward if one needs to be different.</div>
+    <div style="font-size:11px;color:var(--text3);margin:0.4rem 0;" id="v-slots-hint">Pay, status, source and notes apply to every night added here — edit an individual night afterward if one needs to be different.</div>
     <div class="modal-actions">
       <button class="btn btn-danger btn-sm" id="venue-delete-btn" onclick="deleteVenue()" style="display:none">Delete</button>
       <span style="flex:1"></span>
@@ -1293,10 +1293,10 @@ async function vmxPushLegacy(kind,legacyId,v){
     const slots=Object.assign({},m.rec.slots||{});
     let sid=Object.keys(slots).find(k=>slots[k].ref&&slots[k].ref.kind===kind&&slots[k].ref.id===legacyId);
     if(!sid)sid=kind.toLowerCase()+'-'+legacyId;
-    const s={kind,day:VMX_DAY_FULL[vmxAbbr(v.day)]||'',time:vmxT24(v.time),cadence:v.cadence||'weekly',anchor:v.cadenceAnchor||'',host:v.host||'',status:v.status||'active',ref:{kind,id:legacyId}};
+    const s={kind,day:VMX_DAY_FULL[vmxAbbr(v.day)]||'',time:vmxT24(v.time),cadence:v.cadence||'weekly',anchor:v.cadenceAnchor||'',status:v.status||'active',ref:{kind,id:legacyId}};
     Object.keys(s).forEach(k=>{if(s[k]===''&&k!=='time')delete s[k];});
     const old=slots[sid]||{};
-    const next=Object.assign({},old,s);if(!s.time)delete next.time;if(!('host' in s))delete next.host;
+    const next=Object.assign({},old,s);if(!s.time)delete next.time;
     const upd={};upd['venues/'+m.id+'/slots/'+sid]=next;upd['venues/'+m.id+'/updatedAt']=Date.now();
     if(v.name&&!m.rec.name)upd['venues/'+m.id+'/name']=v.name;
     upd[VMX_KIND_PATH[kind]+'/'+legacyId+'/venueId']=m.id;
@@ -3982,7 +3982,7 @@ function saveVenue(){
     pay: { amount: parseInt(document.getElementById('v-pay-amount').value)||null, method: document.getElementById('v-pay-method').value },
     status: document.getElementById('v-status').value,
     source: document.getElementById('v-source').value,
-    host: document.getElementById('v-host').value.trim(),
+    host: editingVenueId?((state.venues[editingVenueId]||{}).host||''):'',
     notes: document.getElementById('v-notes').value.trim(),
     cadence, cadenceAnchor,
     locationId: selectedLocationId
