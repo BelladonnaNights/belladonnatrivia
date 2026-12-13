@@ -583,6 +583,7 @@ textarea::placeholder{color:#8a8a8a !important}
             <button class="btn ghost hidden" id="bNewSongs" title="Songs that were new in your catalog imports \u2014 stays until you clear it">New songs</button>
             <button class="btn ghost hidden" id="bExportMissing">Export CSV</button>
             <button class="btn ghost" id="bUndo" title="Nothing to undo" disabled style="opacity:.45">↶ Undo</button>
+            <label class="btn ghost" id="bShowWrap" title="When ticked, this list appears as a playlist in the Bingo Media Player" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="bShowPlayer" style="accent-color:var(--gold,#c9a84c)"> Show on Bingo Media Player</label>
             <button class="btn ghost" id="bIndexLink" title="Link this list to a category in the Bingo index — or create one">Bingo index</button>
             <button class="btn ghost" id="bTags" title="Search, rename, merge, add and delete every song tag — or copy / paste the whole list">Tags</button>
             <button class="btn ghost" id="bSort" title="Fill in empty categories, subcategories and tags on the songs — you review first">Sort for me</button>
@@ -4289,7 +4290,7 @@ async function doUndo(){
 }
 const PUB = { sig: null, busy: false, warned: false, again: false };
 const pubSongs = l => (l.songs || []).map(x => ({ t: x.t, a: x.a || '', ...(x.m ? { m: x.m } : {}), ...(x.w ? { w: x.w } : {}) }));
-const pubSig = l => hash53(JSON.stringify([l.name, !!l.archived, pubSongs(l)]));
+const pubSig = l => hash53(JSON.stringify([l.name, !!l.archived, pubSongs(l), l.showOnPlayer !== false, Number(l.order) || 0]));
 async function mirrorToPlayer(){
   if (!B.canBingo || !B.loaded) return;
   if (PUB.busy){ PUB.again = true; return; }
@@ -4306,7 +4307,7 @@ async function mirrorToPlayer(){
     const ups = {};
     for (const l of B.lists.values()){
       const sg = pubSig(l);
-      if (PUB.sig.get(l.id) !== sg) ups[l.id] = { name: l.name, archived: !!l.archived, songs: pubSongs(l), sig: sg, updatedAt: Date.now() };
+      if (PUB.sig.get(l.id) !== sg) ups[l.id] = { name: l.name, archived: !!l.archived, showOnPlayer: l.showOnPlayer !== false, order: Number(l.order) || 0, songs: pubSongs(l), sig: sg, updatedAt: Date.now() };
     }
     for (const id of [...PUB.sig.keys()]) if (!B.lists.has(id)) ups[id] = null;
     const ids = Object.keys(ups); changedIds = ids;
@@ -4819,6 +4820,7 @@ function renderBingoAll(){
   $('#bAdd').classList.toggle('hidden', special); $('#bImport').classList.toggle('hidden', special);
   $('#bIndexLink').classList.toggle('hidden', special); $('#bMore').classList.toggle('hidden', special); $('#bEditText').classList.toggle('hidden', special); $('#bExtras').classList.toggle('hidden', special);
   if (!special) updateIndexBtn();
+  { const sw = $('#bShowWrap'), sc = $('#bShowPlayer'); if (sw){ sw.classList.toggle('hidden', special); if (sc && !special) sc.checked = !l || l.showOnPlayer !== false; } }
   if (!special) $('#bExtras').textContent = 'Extras' + ((l.extras || []).length ? ' (' + l.extras.length + ')' : '');
   $('#bExportMissing').classList.toggle('hidden', !special);
   { const nb = $('#bNewSongs'), n = newSongLines().length; nb.classList.toggle('hidden', !isCat); nb.textContent = 'New songs' + (n ? ' (' + n.toLocaleString() + ')' : ''); }
@@ -5248,7 +5250,7 @@ function openBingoImport(addTo){
       btn.disabled = true;
       const order = Math.max(0, ...[...B.lists.values()].map(x => Number(x.order) || 0)) + 1;
       const id = doc(collection(db, 'bingoLists')).id;
-      await run(() => setDoc(bListRef(id), { name, songs: cleanSongs(uniq), order, archived: false, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+      await run(() => setDoc(bListRef(id), { name, songs: cleanSongs(uniq), order, archived: false, showOnPlayer: true, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
       pushUndo('Created list \u201c' + name + '\u201d', async () => { await run(() => deleteDoc(bListRef(id))); if (B.curId === id){ B.curId = null; LS.set('bLast', null); } renderBingoAll(); });
       closeModal(); selectBingo(id);
       toast('Created “' + name + '” with ' + uniq.length + ' songs.');
@@ -5467,6 +5469,7 @@ function openIndexLink(listId){
   openModal({ title: 'Bingo index — ' + l.name, body, actions: [{ label: 'Close', onClick: closeModal }] });
   loadIndexCats().then(render);
 }
+$('#bShowPlayer').addEventListener('change', async e => { const id = B.curId, l = B.lists.get(id); if (!l) return; const on = e.target.checked; await run(() => updateDoc(bListRef(id), { showOnPlayer: on, updatedAt: serverTimestamp() })); toast(on ? '\u201c' + l.name + '\u201d will show on the Bingo Media Player.' : '\u201c' + l.name + '\u201d is hidden from the Bingo Media Player.'); });
 $('#bIndexLink').addEventListener('click', () => { if (B.curId && B.lists.has(B.curId)) openIndexLink(B.curId); });
 
 /* ── Extras: songs that didn't make the 65 — kept on the list's record, never counted or sent to the Media Player ── */
