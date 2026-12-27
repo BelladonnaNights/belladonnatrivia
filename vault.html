@@ -4761,9 +4761,9 @@ function renderBingoSide(){
   const section = (key, title, count, body, none) => { const open = !!q || !B.secShut.has(key);
     return `<div class="bSec ${open ? 'open' : ''}"><button type="button" class="bSecHead" data-sec="${key}"><span class="chev">▾</span>${title}<em>${count}</em></button><div class="bSecBody">${body || `<p class="hint" style="padding:8px 10px;margin:0">${none}</p>`}</div></div>`; };
   const music = list.filter(l => !l.themed), wild = list.filter(l => l.themed);
+  html += section('classic', 'Classic Bingo', classic.length, classic.map(c => `<button type="button" class="bList" data-classic="${esc(c.id)}"><div class="row1"><span class="nm">${esc(c.title)}</span><span class="ct">1–${c.classicRange === 50 ? 50 : 75}</span></div></button>`).join(''), IDX.err ? 'Couldn’t read the Bingo index.' : (IDX.loaded ? 'No classic games.' : 'Loading…'));
   html += section('music', 'Music Bingo', music.length, groupHtml(music), B.loaded ? 'No music lists.' : 'Loading…');
   html += section('wild', 'Wildcard Bingo', wild.length, groupHtml(wild), B.loaded ? 'No Wildcard lists.' : 'Loading…');
-  html += section('classic', 'Classic Bingo', classic.length, classic.map(c => `<button type="button" class="bList" data-classic="${esc(c.id)}"><div class="row1"><span class="nm">${esc(c.title)}</span><span class="ct">1–${c.classicRange === 50 ? 50 : 75}</span></div></button>`).join(''), IDX.err ? 'Couldn’t read the Bingo index.' : (IDX.loaded ? 'No classic games.' : 'Loading…'));
   $('#bList').innerHTML = html;
   const ci = $('#bCatInfo'); if (ci) ci.innerHTML = B.catCount ? `Imported catalog: <b>${B.catCount.toLocaleString()}</b> songs${B.catMode === 'title' ? ' (matched by title)' : ''}` : 'No full catalog imported yet \u2014 or just tick songs by hand.';
 }
