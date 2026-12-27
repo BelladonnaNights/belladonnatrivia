@@ -2084,19 +2084,9 @@ function onListenerError(label){
 //  already set in the Planner. The other direction (Planner → HQ) is read by HQ.
 // ═══════════════════════════════════════════════
 function hqNeedsFor(venueName,dk){
+  // the dashboard only flags the Venue Event by name; what it needs is in the night's pop-up
   const n=x=>vmxKey(String(x||'').replace(/&/g,' and '));
-  const pn=(kind,p)=>{const it=((_evPickOpts||{})[kind]||[]).find(y=>y.id===p.id);return it?it.name:(p.name||'');};
-  const f=(kind,arr)=>(arr||[]).filter(y=>y&&y.id).map(y=>pn(kind,y)).filter(Boolean).join(', ');
-  return (_hqGigsRaw||[]).filter(g=>g.date===dk&&n(g.venue)===n(String(venueName||'').replace(/ · [^·]+$/,''))&&g.status!=='cancelled'&&evIsOn(g)).map(g=>{
-    const a=[];
-    if(g.needBingo)a.push('Bingo '+(g.bingoRounds||1)+' round'+((g.bingoRounds||1)>1?'s':''));
-    if(g.needTrivia)a.push('Trivia '+(g.triviaRounds||1)+' round'+((g.triviaRounds||1)>1?'s':''));
-    if(g.needKaraoke)a.push('Karaoke list'+((g.karaokePick&&g.karaokePick.id&&pn('karaoke',g.karaokePick))?': '+pn('karaoke',g.karaokePick):''));
-    const bp=f('bingo',g.bingoPicks),tp=f('trivia',g.triviaPicks);
-    if(bp||tp)a.push('['+[bp?'Bingo: '+bp:'',tp?'Trivia: '+tp:''].filter(Boolean).join(' · ')+']');
-    if(g.needPrizes)a.push('Prizes'+(g.prizes?': '+g.prizes:''));
-    return [g.bigNight?'★ '+(g.bigName||'Venue Event'):'',a.length?'Needs: '+a.join(' · '):''].filter(Boolean).join(' — ');
-  }).join(' | ');
+  return (_hqGigsRaw||[]).filter(g=>g.date===dk&&n(g.venue)===n(String(venueName||'').replace(/ · [^·]+$/,''))&&g.status!=='cancelled'&&evIsOn(g)&&g.bigNight).map(g=>'★ '+(g.bigName||'Venue Event')).join(' | ');
 }
 // A category picked for an event night in Clio or HQ lands on that night here too.
 async function mirrorEventPicks(){
