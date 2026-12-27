@@ -165,6 +165,11 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 #catType option{background:var(--surface);color:var(--text)}
 #bSub{font-family:var(--cinzel);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--text2);background:transparent;border:1px solid var(--border2);border-radius:99px;padding:5px 12px;outline:none;cursor:pointer;max-width:190px}
 #bSub option{background:var(--surface);color:var(--text)}
+.bSec{margin-top:10px}
+.bSecHead{display:flex;width:100%;align-items:center;gap:8px;background:none;border:0;border-bottom:1px solid var(--border2);padding:9px 8px;text-align:left;color:var(--gold);font:600 12px var(--cinzel);letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+.bSecHead em{margin-left:auto;font-style:normal;color:var(--text3);font-size:11px}
+.bSec:not(.open) .bSecHead .chev{transform:rotate(-90deg)}
+.bSec:not(.open) .bSecBody{display:none}
 .sub .bList{margin-left:6px}
 #catSub{font-family:var(--cinzel);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--text2);background:transparent;border:1px solid var(--border2);border-radius:99px;padding:5px 12px;outline:none;cursor:pointer;max-width:190px}
 #catSub option{background:var(--surface);color:var(--text)}
@@ -4181,6 +4186,7 @@ $('#tagSearchBtn').addEventListener('click', () => {
    ═══════════════════════════════════════════════════════════ */
 let CAT_SORT = { k: 't', d: 1 };   // a refresh puts it back to Song A\u2013Z
 const B = {
+  secShut: new Set(),
   lists: new Map(), owned: new Set(), curId: null, loaded: false,
   sort: (LS.get('bSort4', null) || { by:'name', dir:1 }), showArch: false, filter: 'all', q: '',
   unsubs: [], listening: false, mode: 'trivia',
@@ -4705,6 +4711,24 @@ document.addEventListener('change', async e => {
 });
 
 /* ── sidebar ── */
+const classicGames = () => [...IDX.cats.values()].filter(c => c.classicBingo && !c.themedBingo).sort((a, b) => String(a.title).localeCompare(String(b.title), undefined, { sensitivity: 'base', numeric: true }));
+// Classic games have no song list (the numbers are automatic), so their settings are edited right here.
+function editClassic(id){
+  const c = IDX.cats.get(id); if (!c) return;
+  const opt = (val, label, cur) => `<option value="${val}" ${String(cur) === val ? 'selected' : ''}>${label}</option>`;
+  const pat = c.classicPattern || 'line';
+  const body = document.createElement('div');
+  body.innerHTML = `<label class="fld">Name<input type="text" id="cgName" value="${esc(c.title || '')}" autocomplete="off"></label>
+    <label class="fld">Numbers<select id="cgRange">${opt('75', 'Standard (1–75)', c.classicRange === 50 ? '50' : '75')}${opt('50', 'Quick round (1–50)', c.classicRange === 50 ? '50' : '75')}</select></label>
+    <label class="fld">Winning pattern<select id="cgPat">${opt('line', 'Any line', pat)}${opt('corners', 'Four corners', pat)}${opt('x', 'X', pat)}${opt('frame', 'Picture frame', pat)}${opt('blackout', 'Blackout', pat)}</select></label>`;
+  openModal({ title: 'Classic Bingo — ' + (c.title || ''), body, actions: [{ label: 'Cancel', onClick: closeModal }, { label: 'Save', primary: true, onClick: async () => {
+    const title = $('#cgName').value.trim(); if (!title) return;
+    try {
+      await rupdate(rref(rtdb, 'bingo/landing/categories/' + id), { title, classicRange: $('#cgRange').value === '50' ? 50 : 75, classicPattern: $('#cgPat').value });
+      closeModal(); toast('Saved'); await loadIndexCats();
+    } catch (e){ console.error(e); toast('Not saved: ' + e.message); }
+  } }] });
+}
 function sortedLists(){
   const q = B.q.trim().toLowerCase();
   const out = [...B.lists.values()].filter(l => (B.showArch || !l.archived) && (!q || String(l.name).toLowerCase().includes(q)));
@@ -4721,17 +4745,25 @@ function renderBingoSide(){
     <button class="bList ${B.curId === MISSING ? 'active' : ''}" data-bid="${MISSING}"><div class="row1"><span class="nm">⚑ Everything I'm missing</span><span class="ct"><b>${uniq.length}</b> songs</span></div></button></div>`;
   const list = sortedLists();
   const bBtn = l => {
-    if (l.themed) return `<button class="bList ${l.id === B.curId ? 'active' : ''} ${l.archived ? 'arch' : ''}" data-bid="${l.id}"><div class="row1"><span class="nm">${esc(l.name)} <em style="font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);font-style:normal">Wildcard</em></span><span class="ct"><b>${(l.songs || []).length}</b> items</span></div></button>`;
+    if (l.themed) return `<button class="bList ${l.id === B.curId ? 'active' : ''} ${l.archived ? 'arch' : ''}" data-bid="${l.id}"><div class="row1"><span class="nm">${esc(l.name)}</span><span class="ct"><b>${(l.songs || []).length}</b> items</span></div></button>`;
     const s = listStats(l), pct = s.total ? Math.round(s.have / s.total * 100) : 0;
     return `<button class="bList ${l.id === B.curId ? 'active' : ''} ${l.archived ? 'arch' : ''}" data-bid="${l.id}"><div class="row1"><span class="nm">${esc(l.name)}</span><span class="ct"><b>${s.have}</b> / ${s.total}</span></div><div class="bBar ${s.total && s.have === s.total ? 'full' : ''}"><i style="width:${pct}%"></i></div></button>`;
   };
-  { const subs = new Map(), loose = [], q = B.q.trim();
-    for (const l of list){ const sg = String(l.subgroup || '').trim(); if (sg){ if (!subs.has(sg)) subs.set(sg, []); subs.get(sg).push(l); } else loose.push(l); }
-    html += [...subs.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true, sensitivity: 'base' })).map(([sg, ls]) => {
+  const q = B.q.trim();
+  const groupHtml = group => { const subs = new Map(), loose = [];
+    for (const l of group){ const sg = String(l.subgroup || '').trim(); if (sg){ if (!subs.has(sg)) subs.set(sg, []); subs.get(sg).push(l); } else loose.push(l); }
+    return [...subs.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true, sensitivity: 'base' })).map(([sg, ls]) => {
       const key = 'bingo||' + sg, open = !!q || S.subOpen.has(key) || ls.some(l => l.id === B.curId);
       return `<div class="sub ${open ? 'open' : ''}"><button class="subHead" data-sub="${esc(key)}"><span class="chev">▾</span>${esc(sg)}<em>${ls.length}</em><span class="subEd" role="button" data-subren="${esc(key)}" title="Rename this sub-section">✎</span></button><div class="subBody">${ls.map(bBtn).join('')}</div></div>`;
-    }).join('') + loose.map(bBtn).join(''); }
-  if (!list.length) html += `<p class="hint" style="padding:12px">${B.loaded ? 'No bingo lists yet — click “+ New list” to add your first one.' : 'Loading…'}</p>`;
+    }).join('') + loose.map(bBtn).join(''); };
+  if (!IDX.loaded && !IDX.asked){ IDX.asked = true; loadIndexCats(); }
+  const classic = classicGames().filter(c => !q || String(c.title || '').toLowerCase().includes(q.toLowerCase()));
+  const section = (key, title, count, body, none) => { const open = !!q || !B.secShut.has(key);
+    return `<div class="bSec ${open ? 'open' : ''}"><button type="button" class="bSecHead" data-sec="${key}"><span class="chev">▾</span>${title}<em>${count}</em></button><div class="bSecBody">${body || `<p class="hint" style="padding:8px 10px;margin:0">${none}</p>`}</div></div>`; };
+  const music = list.filter(l => !l.themed), wild = list.filter(l => l.themed);
+  html += section('music', 'Music Bingo', music.length, groupHtml(music), B.loaded ? 'No music lists.' : 'Loading…');
+  html += section('wild', 'Wildcard Bingo', wild.length, groupHtml(wild), B.loaded ? 'No Wildcard lists.' : 'Loading…');
+  html += section('classic', 'Classic Bingo', classic.length, classic.map(c => `<button type="button" class="bList" data-classic="${esc(c.id)}"><div class="row1"><span class="nm">${esc(c.title)}</span><span class="ct">1–${c.classicRange === 50 ? 50 : 75}</span></div></button>`).join(''), IDX.err ? 'Couldn’t read the Bingo index.' : (IDX.loaded ? 'No classic games.' : 'Loading…'));
   $('#bList').innerHTML = html;
   const ci = $('#bCatInfo'); if (ci) ci.innerHTML = B.catCount ? `Imported catalog: <b>${B.catCount.toLocaleString()}</b> songs${B.catMode === 'title' ? ' (matched by title)' : ''}` : 'No full catalog imported yet \u2014 or just tick songs by hand.';
 }
@@ -4745,6 +4777,9 @@ $('#bList').addEventListener('click', e => {
     B.sort = B.sort.by === 'have' ? { by: 'name', dir: 1 } : { by: 'have', dir: -1 };
     LS.set('bSort4', B.sort); renderBingoSide(); return;
   }
+  const sec = e.target.closest('.bSecHead');
+  if (sec){ const k = sec.dataset.sec; B.secShut.has(k) ? B.secShut.delete(k) : B.secShut.add(k); sec.parentNode.classList.toggle('open', !B.secShut.has(k)); return; }
+  const cg = e.target.closest('[data-classic]'); if (cg){ editClassic(cg.dataset.classic); return; }
   const c = e.target.closest('.bList'); if (c) selectBingo(c.dataset.bid);
 });
 $('#bSearch').addEventListener('input', e => { B.q = e.target.value; renderBingoSide(); });
@@ -5428,6 +5463,7 @@ async function loadIndexCats(){
     IDX.loaded = true; IDX.err = null;
   } catch (e){ IDX.err = e; console.warn('Could not read the Bingo index', e); }
   if (B.curId && B.lists.has(B.curId)) updateIndexBtn();
+  renderBingoSide();
 }
 const linkedCatsOf = listId => [...IDX.cats.values()].filter(c => c.vaultListId === listId);
 function updateIndexBtn(){
