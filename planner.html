@@ -1209,6 +1209,7 @@ function insertKaraokeHeading(){
   const c=at+ins.length; ta.focus(); ta.setSelectionRange(c,c);
 }
 function computeThemes(mode, raw){
+  if(mode==='bingo') watchCardSections();
   const out = {};
   Object.entries(raw||{}).forEach(([id,c])=>{
     // Keep every field the real record already has (Bingo's image/order/classicBingo, Trivia's sheets/notes/etc.) —
@@ -5479,7 +5480,11 @@ function evOptHtml(items,cur){
   return '<option value="">Not picked yet</option>'+(cur&&cur.id&&!has?`<option value="${escapeHtml(cur.id)}" selected>${escapeHtml(cur.name||cur.id)}</option>`:'')+items.map(x=>`<option value="${escapeHtml(x.id)}" ${cur&&cur.id===x.id?'selected':''}>${escapeHtml(x.name)}</option>`).join('');
 }
 function renderEvNeeds(){
-  const box=document.getElementById('gig-needs-box'),c=evNeedsCtx;if(!box||!c)return;
+  const box=document.getElementById('gig-needs-box'),c=evNeedsCtx;if(!box)return;
+  // the night's own picker goes back to its usual spot before the list below is rebuilt
+  const triviaF=document.getElementById('gig-trivia-fields'),bingoF=document.getElementById('gig-bingo-fields'),noNew=document.getElementById('gig-no-create-slot');
+  document.getElementById('gig-warnings').before(triviaF,bingoF,noNew);
+  if(!c)return;
   const o=_evPickOpts||{trivia:[],bingo:[],karaoke:[]};
   const rows=(kind,label,n,picks,items)=>Array.from({length:Math.max(1,n)},(_,i)=>`<div style="display:flex;gap:8px;align-items:center;margin:5px 0 0 22px"><span style="width:95px;font-size:12px;color:var(--text2)">${label} ${i+1}</span><select class="form-input" style="flex:1;margin:0" onchange="evPick('${kind}',${i},this.value)">${evOptHtml(items,picks[i])}</select></div>`).join('');
   const own=plannerMode==='events'?'':plannerMode;
@@ -5487,8 +5492,15 @@ function renderEvNeeds(){
   const triviaRow=`<div style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:8px"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${c.needTrivia?'checked':''} onchange="evNeedTog('needTrivia',this.checked)"> Trivia</label>${c.needTrivia?`<span style="font-size:12px">rounds <input type="number" min="1" class="form-input" style="width:64px;display:inline-block;margin:0" value="${c.triviaRounds}" onchange="evNeedRounds('triviaRounds',this.value)"></span>`:''}</div>${c.needTrivia?rows('trivia','Trivia round',c.triviaRounds,c.triviaPicks,o.trivia):''}`;
   const karaokeRow=`<div style="margin-top:8px;font-size:13px"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${c.needKaraoke?'checked':''} onchange="evNeedTog('needKaraoke',this.checked)"> Karaoke list</label></div>${c.needKaraoke?`<div style="display:flex;gap:8px;align-items:center;margin:5px 0 0 22px"><span style="width:95px;font-size:12px;color:var(--text2)">Karaoke list</span><select class="form-input" style="flex:1;margin:0" onchange="evPickK(this.value)">${evOptHtml(o.karaoke||[],c.karaokePick)}</select></div>`:''}`;
   const prizeRow=`<div style="margin-top:8px;font-size:13px"><label style="display:flex;gap:6px;align-items:center;cursor:pointer;text-transform:none;letter-spacing:0"><input type="checkbox" style="width:auto;margin:0" ${c.needPrizes?'checked':''} onchange="evNeedTog('needPrizes',this.checked)"> Prizes</label></div>${c.needPrizes?`<textarea class="form-input" rows="3" style="margin:5px 0 0 22px;width:calc(100% - 22px);resize:vertical" oninput="if(evNeedsCtx)evNeedsCtx.prizes=this.value">${escapeHtml(c.prizes)}</textarea>`:''}`;
-  box.innerHTML=`<label class="form-label">What this event needs</label>${own?`<div style="font-size:11.5px;color:var(--text3)">Tonight's ${own} picks above are included automatically.</div>`:''}
-    ${own==='bingo'?'':bingoRow}${own==='trivia'?'':triviaRow}${own==='karaoke'?'':karaokeRow}${prizeRow}`;
+  const slot=kind=>`<div id="gig-own-slot" style="margin-top:8px"><div style="font-size:13px">✓ ${kind}</div></div>`;
+  box.innerHTML=`<label class="form-label">What this event needs</label>
+    ${own==='bingo'?slot('Bingo'):bingoRow}${own==='trivia'?slot('Trivia'):triviaRow}${own==='karaoke'?slot('Karaoke list'):karaokeRow}${prizeRow}`;
+  // on an event, the night's own picker sits with the rest instead of up top
+  const home=document.getElementById('gig-own-slot');
+  if(home&&box.style.display!=='none'){
+    const inner=document.createElement('div');inner.style.marginLeft='22px';
+    inner.append(own==='bingo'?bingoF:triviaF,noNew);home.append(inner);
+  }
 }
 function evNeedTog(k,v){if(!evNeedsCtx)return;evNeedsCtx[k]=!!v;renderEvNeeds();}
 function evNeedRounds(k,v){if(!evNeedsCtx)return;evNeedsCtx[k]=Math.max(1,parseInt(v)||1);renderEvNeeds();}
@@ -5689,8 +5701,22 @@ function bingoPickPair(pool, assigned, dk){
   return shuffled.slice(0,2);
 }
 // Randomize never picks Theme Sets / featured trivia / theme nights, or any holiday category — those are placed by hand.
+// Evergreen / Themed / Holiday, as filed in HQ → Bingo Cards (and the Vault).
+var cardSections={}, cardSectionsOn=false;
+function watchCardSections(){
+  if(cardSectionsOn||!dbFs) return; cardSectionsOn=true;
+  dbFs.collection('agent_config').doc('bingo_stock').onSnapshot(d=>{ cardSections=(d.exists&&d.data().groups)||{}; }, e=>{ cardSectionsOn=false; console.warn('card sections',e); });
+}
 function isNoRandomCat(cid){
   const t = state.themes[cid]; if(!t) return true;
+  if(plannerMode==='bingo'){
+    if(t.themedBingo) return true;  // Wildcard Bingo
+    const sec = cardSections[String(t.name||'').toLowerCase().replace(/bingo/g,'').replace(/[^a-z0-9]/g,'')];
+    if(sec==='themed'||sec==='holiday') return true;
+    // filed Evergreen by hand beats the holiday-name guess below
+    if(sec==='evergreen') return false;
+    if(/holiday|christmas/i.test([t.group,t.genre].concat(t.genres||[]).join(' '))) return true;
+  }
   if(['featured','feature-trivia','theme-night'].includes(normTier(t.tier))) return true;
   if(safeTags(t).map(x=>String(x).toLowerCase()).includes('holiday')) return true;
   return /(christmas|halloween|thanksgiving|valentine|st\.?\s?patrick|easter|4th of july|fourth of july|new year|holiday|xmas)/i.test(t.name||'');
@@ -5702,7 +5728,7 @@ function randomizeBingoModal(){
   const dk = document.getElementById('gig-date').value;
   const v = state.venues[venueId]; if(!v||!dk) return toast('Pick a venue and date.', true);
   const pool = randPoolFor(v);
-  if(!pool.length) return toast("Set this venue's liked categories first (open the venue → ♥ Liked categories).", true);
+  if(!pool.length) return toast(likedPoolFor(v).length ? "This venue's liked categories are all Wildcard, Themed or Holiday, so there's nothing to pick at random." : "Set this venue's liked categories first (open the venue → ♥ Liked categories).", true);
   const assigned = {};
   Object.entries(state.gigs[venueId]||{}).forEach(([d,g])=>{ if(d!==dk && g._bingoRounds&&g._bingoRounds.length) assigned[d]=g._bingoRounds; });
   const pick = bingoPickPair(pool, assigned, dk);
