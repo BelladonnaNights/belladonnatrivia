@@ -680,7 +680,7 @@ a{color:inherit}
     <label class="form-label">Note (optional)</label>
     <input type="text" class="form-input" id="gig-note" placeholder="e.g. cancelled — Mariners game">
     <div id="gig-big-wrap" style="margin-top:10px">
-      <label style="display:flex;gap:8px;align-items:center;cursor:pointer;font-size:13px;text-transform:none;letter-spacing:0"><input type="checkbox" id="gig-big" style="width:auto;margin:0" onchange="evBigToggle()"> Venue Event</label>
+      <label style="display:flex;gap:8px;align-items:center;cursor:pointer;font-size:13px;text-transform:none;letter-spacing:0"><input type="checkbox" id="gig-big" style="width:auto;margin:0" onchange="evBigToggle()"> <span id="gig-big-label">★ Pizazz Gig</span></label>
       <div id="gig-bigname-wrap" style="display:none;margin-top:6px"><label class="form-label">Event name</label><input type="text" class="form-input" id="gig-bigname"></div>
     </div>
     <div id="gig-needs-box" style="display:none;margin-top:12px"></div>
@@ -2086,7 +2086,7 @@ function onListenerError(label){
 function hqNeedsFor(venueName,dk){
   // the dashboard only flags the Venue Event by name; what it needs is in the night's pop-up
   const n=x=>vmxKey(String(x||'').replace(/&/g,' and '));
-  return (_hqGigsRaw||[]).filter(g=>g.date===dk&&n(g.venue)===n(String(venueName||'').replace(/ · [^·]+$/,''))&&g.status!=='cancelled'&&evIsOn(g)&&g.bigNight).map(g=>'★ '+(g.bigName||'Venue Event')).join(' | ');
+  return (_hqGigsRaw||[]).filter(g=>g.date===dk&&n(g.venue)===n(String(venueName||'').replace(/ · [^·]+$/,''))&&g.status!=='cancelled'&&evIsOn(g)&&g.bigNight).map(g=>'★ '+(g.bigName||'Pizazz Gig')).join(' | ');
 }
 // A category picked for an event night in Clio or HQ lands on that night here too.
 async function mirrorEventPicks(){
@@ -5462,6 +5462,7 @@ function evNeedsInit(venueId,dk){
 function evBigToggle(){
   const on=document.getElementById('gig-big').checked,box=document.getElementById('gig-needs-box');
   document.getElementById('gig-bigname-wrap').style.display=on?'block':'none';
+  document.getElementById('gig-big-label').textContent=plannerMode==='events'?'Venue Event':'★ Pizazz Gig';
   if(box)box.style.display=(on||plannerMode==='events')?'block':'none';
   renderEvNeeds();
 }
