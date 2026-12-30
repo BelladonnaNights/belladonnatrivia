@@ -452,6 +452,48 @@ textarea::placeholder{color:#8a8a8a !important}
 .trow input:focus{border-color:var(--gold-glow2)}
 .trow .tcount{color:var(--text3);font-size:12px;white-space:nowrap;min-width:78px;text-align:right}
 .trow.dragging{opacity:.4}.trow.dropT{box-shadow:0 -2px 0 var(--gold)}.trow.dropB{box-shadow:0 2px 0 var(--gold)}
+
+/* ── header layout: title and main actions, then settings, then search and tools ── */
+.top,.top.bTop{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:flex-start;gap:12px;padding:16px 24px 14px}
+.hdRow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-width:0}
+.hdTitle{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;flex:1 1 320px;min-width:0}
+.hdTitle .catTitle,.bTop .hdTitle .catTitle{width:min(520px,100%);padding:0;font-size:36px}
+.hdTitle .catTitle2{font-size:22px}
+.hdTitle #bStats,.hdTitle #pStats{flex-basis:100%}
+.hdActions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-left:auto}
+.hdSet{padding-bottom:12px;border-bottom:1px solid var(--border)}
+.hdSet .aboutRow{flex:1 1 280px;width:auto;max-width:none;margin:0;flex-direction:row;align-items:center;gap:8px}
+.hdSet .aboutRow #aboutHdr{flex:1;min-width:0}
+.top .btn{height:36px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 14px}
+.top #catType,.top #catSub,.top #bKind,.top #bSeason,.top #bSub,.top #pFmtSel,.top #venueSel,.top #usedWin{-webkit-appearance:none;appearance:none;height:34px;max-width:230px;padding:0 30px 0 14px!important;border:1px solid var(--border2)!important;border-radius:99px!important;background:var(--surface2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23c9a84c' stroke-width='1.4'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 12px center!important;color:var(--text)!important;font:10px var(--cinzel)!important;letter-spacing:.08em;text-transform:uppercase;outline:none;cursor:pointer;text-overflow:ellipsis}
+.top .hdSet .btn{height:34px;border-radius:99px}
+.tools #q,.tools #bQ,.tools #pQ{flex:1 1 220px;max-width:380px;width:auto!important;height:36px}
+.tools .grow{margin-left:auto}
+.chips.seg{gap:0;border:1px solid var(--border2);border-radius:99px;padding:3px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.chips.seg .pill{border:0;border-radius:99px;padding:6px 14px;flex:0 0 auto}
+.chips.seg .pill.on{background:var(--gold-dim);box-shadow:inset 0 0 0 1px var(--gold-glow2)}
+/* ── drop-down menus ── */
+.vm{position:relative}
+.vm>summary{list-style:none;cursor:pointer;user-select:none}
+.vm>summary::-webkit-details-marker{display:none}
+.vm[open]>summary{border-color:var(--gold);color:var(--gold2)}
+.vm-list{position:absolute;right:0;top:calc(100% + 8px);z-index:300;min-width:240px;display:flex;flex-direction:column;gap:2px;padding:8px;background:var(--surface);border:1px solid var(--gold-glow);border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.55)}
+.vm-list .btn,.top .vm-list .btn,.nav .vm-list .btn.sm{width:100%;justify-content:flex-start;text-align:left;border:0;height:auto;padding:11px 12px;font-size:10.5px}
+.vm-list .btn:hover{background:var(--gold-dim);color:var(--gold2)}
+.vm-list #userLabel{display:block;padding:6px 12px 8px;margin:0 0 4px;border-bottom:1px solid var(--border)}
+.vm-list .nav-subtitle{display:block;border:0;border-top:1px solid var(--border);margin:4px 0 0;padding:8px 12px 4px;font-size:12px}
+.top .vm:not(:has(.vm-list > :not(.hidden))){display:none}
+.sync{display:flex;align-items:center;gap:6px}
+@media (max-width:980px){ .nav .nav-left{width:100%} .nav .nav-right{width:100%;justify-content:flex-end} }
+@media (max-width:700px){
+  .top,.top.bTop{padding:12px 12px 10px;gap:10px}
+  .hdTitle{flex-basis:100%}
+  .hdTitle .catTitle,.bTop .hdTitle .catTitle{font-size:28px!important;width:100%}
+  .hdActions{margin-left:0;width:100%} .hdActions>.btn{flex:1 1 auto}
+  .tools #q,.tools #bQ,.tools #pQ{flex-basis:100%;max-width:none}
+  .tools .grow{display:none}
+  .top .vm-list{position:fixed;left:10px;right:10px;top:auto;bottom:10px;max-height:70vh;overflow:auto}
+}
 </style>
 </head>
 <body>
@@ -480,17 +522,19 @@ textarea::placeholder{color:#8a8a8a !important}
       <img src="logo.png" alt="Belladonna" class="nav-logo-img" onerror="this.style.display='none'">
       <div class="nav-title">BELLADONNA <span>THE VAULT</span></div>
       <div class="modeSw"><button data-mode="trivia" class="on">Trivia</button><button data-mode="bingo">Bingo</button><button data-mode="pictures">Pictures</button><button data-mode="events">Events</button></div>
-      <div class="nav-subtitle" id="navSub">Trivia question bank</div>
     </div>
     <div class="nav-right">
-      <span class="sync-label" id="userLabel" style="margin-right:.5rem"></span>
- <a class="btn ghost sm" id="csvMakerBtn" href="https://belladonnanights.github.io/belladonna-tools/trivia-CSV-tool.html" target="_blank" rel="noopener">CSV Maker</a>
-      <button class="btn ghost sm" id="promptsBtn" title="Your saved prompts">✎ Prompts</button>
       <button class="btn ghost sm" id="notesBtn" title="Host notes waiting for review">★ Notes to review<span class="nb zero" id="notesBadge">0</span></button>
-      <button class="btn ghost sm" id="themeBtn">☀ Light Mode</button>
-      <a class="btn ghost sm" href="https://belladonnanights.github.io/belladonna-gateway/accounts.html?view=account">My Account</a>
-      <button class="btn ghost sm" id="signOutBtn">Sign Out</button>
-      <span class="sync-dot" id="syncDot"></span><span class="sync-label" id="syncLabel">connecting…</span>
+      <span class="sync"><span class="sync-dot" id="syncDot"></span><span class="sync-label" id="syncLabel">connecting…</span></span>
+      <details class="vm vm-acct"><summary class="btn ghost sm">Account ▾</summary><div class="vm-list">
+        <span class="sync-label" id="userLabel"></span>
+        <a class="btn ghost sm" id="csvMakerBtn" href="https://belladonnanights.github.io/belladonna-tools/trivia-CSV-tool.html" target="_blank" rel="noopener">CSV Maker</a>
+        <button class="btn ghost sm" id="promptsBtn" title="Your saved prompts">✎ Prompts</button>
+        <button class="btn ghost sm" id="themeBtn">☀ Light Mode</button>
+        <a class="btn ghost sm" href="https://belladonnanights.github.io/belladonna-gateway/accounts.html?view=account">My Account</a>
+        <button class="btn ghost sm" id="signOutBtn">Sign Out</button>
+        <div class="nav-subtitle" id="navSub">Trivia question bank</div>
+      </div></details>
     </div>
   </div>
 
@@ -514,38 +558,49 @@ textarea::placeholder{color:#8a8a8a !important}
 
       <div id="editor" class="hidden" style="display:none;flex-direction:column;flex:1;min-height:0">
         <div class="top">
-          <div class="titleBlock">
-            <input id="catName" class="catTitle" spellcheck="false" autocomplete="off" title="Click to rename — it renames everywhere">
-            <input id="catName2" class="catTitle catTitle2 hidden" spellcheck="false" autocomplete="off" placeholder="Secondary name…" title="Secondary name — this is the title shown in the sidebar for Featured games">
-            <select id="catType" title="Game type"></select>
-            <select id="catSub" title="Sub-section inside this type (for example Christmas)"></select>
-            <span id="catCount"></span>
-            <span id="catArchTag" class="tag hidden">Archived</span>
-            <button class="btn ghost sm" id="catMenuBtn">More ⋯</button>
+          <div class="hdRow">
+            <div class="hdTitle">
+              <input id="catName" class="catTitle" spellcheck="false" autocomplete="off" title="Click to rename — it renames everywhere">
+              <input id="catName2" class="catTitle catTitle2 hidden" spellcheck="false" autocomplete="off" placeholder="Secondary name…" title="Secondary name — this is the title shown in the sidebar for Featured games">
+              <span id="catCount"></span>
+              <span id="catArchTag" class="tag hidden">Archived</span>
+            </div>
+            <div class="hdActions">
+              <button class="btn ghost" id="playBtn" title="Saved sets of rules that pull questions from the library — with a preview of how many questions match">Playable games</button>
+              <button class="btn primary" id="addBtn">+ Add question</button>
+              <button class="btn ghost" id="catMenuBtn">More ⋯</button>
+            </div>
           </div>
-          <div class="aboutRow" id="aboutRow">
+          <div class="hdRow hdSet">
+              <select id="catType" title="Game type"></select>
+              <select id="catSub" title="Sub-section inside this type (for example Christmas)"></select>
+              <div class="aboutRow" id="aboutRow">
             <button class="btn ghost sm" id="aboutBtn" type="button" title="Open the full About notes for this game">About</button>
             <input id="aboutHdr" type="text" autocomplete="off" spellcheck="true" title="Short description shown under the About button">
             <textarea id="catAbout" spellcheck="true" style="display:none"></textarea>
           </div>
-          <div class="tools">
+          </div>
+          <div class="hdRow tools">
             <input id="q" placeholder="Search this game…" autocomplete="off">
-            <div class="chips" id="diffChips">
+            <div class="chips seg" id="diffChips">
               <button class="pill on" data-d="0">All</button><button class="pill" data-d="1">1</button><button class="pill" data-d="2">2</button><button class="pill" data-d="3">3</button>
             </div>
             <label class="chk" title="Hide questions this venue has had recently">Not used at <select id="venueSel" style="background:var(--surface2);color:var(--text);border:1px solid var(--border2);border-radius:8px;padding:5px 8px;font:13px var(--font)"><option value="">any venue</option></select> in the last <select id="usedWin" style="background:var(--surface2);color:var(--text);border:1px solid var(--border2);border-radius:8px;padding:5px 8px;font:13px var(--font)"><option value="3">3 months</option><option value="6" selected>6 months</option><option value="9">9 months</option><option value="12">12 months</option></select></label>
             <label class="chk"><input type="checkbox" id="showArch"> Archived</label>
+            <span class="grow"></span>
             <button class="btn ghost hidden" id="resetOrderBtn" title="Put the columns back in their saved order">Reset column order</button>
-            <button class="btn ghost" id="playBtn" title="Saved sets of rules that pull questions from the library — with a preview of how many questions match">Playable games</button>
-            <button class="btn ghost" id="tagsBtn" title="Search, rename, merge, add and delete every tag — or copy / paste the whole list">Tags</button>
-            <button class="btn ghost" id="sortBtn" title="Fill in empty categories, subcategories and tags from keywords — you review first">Sort for me</button>
-            <button class="btn ghost" id="taxBtn" title="Add, rename or remove the categories, subcategories and topics">Manage categories</button>
-            <button class="btn ghost" id="colsBtn">Columns</button>
-            <button class="btn ghost" id="qListBtn" title="A plain list of every question and answer, to paste into your AI so it doesn't repeat any">Question list</button>
-            <button class="btn ghost" id="catListBtn" title="A list of every game with its About notes">Game list</button>
-            <button class="btn ghost" id="importBtn">Import CSVs</button>
-            <button class="btn ghost" id="recatBtn" title="Export every question, have AI add categories and tags, and import them back. Questions stay in their sheets.">Add tags &amp; categories</button>
-            <button class="btn primary" id="addBtn">+ Add question</button>
+            <details class="vm "><summary class="btn ghost">Organize ▾</summary><div class="vm-list">
+              <button class="btn ghost" id="sortBtn" title="Fill in empty categories, subcategories and tags from keywords — you review first">Sort for me</button>
+              <button class="btn ghost" id="tagsBtn" title="Search, rename, merge, add and delete every tag — or copy / paste the whole list">Tags</button>
+              <button class="btn ghost" id="taxBtn" title="Add, rename or remove the categories, subcategories and topics">Manage categories</button>
+              <button class="btn ghost" id="colsBtn">Columns</button>
+            </div></details>
+            <details class="vm "><summary class="btn ghost">Import &amp; Export ▾</summary><div class="vm-list">
+              <button class="btn ghost" id="importBtn">Import CSVs</button>
+              <button class="btn ghost" id="recatBtn" title="Export every question, have AI add categories and tags, and import them back. Questions stay in their sheets.">Add tags &amp; categories</button>
+              <button class="btn ghost" id="qListBtn" title="A plain list of every question and answer, to paste into your AI so it doesn't repeat any">Question list</button>
+              <button class="btn ghost" id="catListBtn" title="A list of every game with its About notes">Game list</button>
+            </div></details>
           </div>
         </div>
         <div id="tagBar" class="hidden"></div>
@@ -576,30 +631,39 @@ textarea::placeholder{color:#8a8a8a !important}
       </div>
       <div id="bEditor" class="hidden" style="display:none;flex-direction:column;flex:1;min-height:0">
         <div class="top bTop">
-          <div class="titleBlock">
-            <input id="bName" class="catTitle" spellcheck="false" autocomplete="off" title="Click to rename">
-            <span id="bStats" class="bStats"></span>
-            <span id="bArch" class="tag hidden">Archived</span>
-            <select id="bSub" title="Sub-section in the sidebar (for example Christmas)"></select>
-            <select id="bKind" title="What kind of bingo list this is"><option value="songs">Music Bingo list</option><option value="themed">Wildcard Bingo list</option></select>
-            <select id="bSeason" title="Which section this list sits in on HQ Bingo Cards"><option value="evergreen">Evergreen</option><option value="themed">Themed</option><option value="holiday">Holiday</option></select>
+          <div class="hdRow">
+            <div class="hdTitle">
+              <input id="bName" class="catTitle" spellcheck="false" autocomplete="off" title="Click to rename">
+              <span id="bArch" class="tag hidden">Archived</span>
+              <span id="bStats" class="bStats"></span>
+            </div>
+            <div class="hdActions">
+              <button class="btn ghost" id="bImport">Import songs</button>
+              <button class="btn primary" id="bAdd">+ Add song</button>
+              <button class="btn ghost" id="bMore">More ⋯</button>
+            </div>
           </div>
-          <div class="tools">
+          <div class="hdRow hdSet">
+              <select id="bKind" title="What kind of bingo list this is"><option value="songs">Music Bingo list</option><option value="themed">Wildcard Bingo list</option></select>
+              <select id="bSeason" title="Which section this list sits in on HQ Bingo Cards"><option value="evergreen">Evergreen</option><option value="themed">Themed</option><option value="holiday">Holiday</option></select>
+              <select id="bSub" title="Sub-section in the sidebar (for example Christmas)"></select>
+              <label class="btn ghost" id="bShowWrap" title="When ticked, this list appears as a playlist in the Bingo Media Player" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="bShowPlayer" style="accent-color:var(--gold,#c9a84c)"> Show on Bingo Media Player</label>
+              <button class="btn ghost" id="bIndexLink" title="Link this list to a category in the Bingo index — or create one">Bingo index</button>
+          </div>
+          <div class="hdRow tools">
             <input id="bQ" placeholder="Search songs…" autocomplete="off" style="width:200px;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius);padding:9px 13px;color:var(--text);font:14px var(--font);outline:none">
-            <div class="chips" id="bFilter"><button class="pill on" data-f="all">All</button><button class="pill" data-f="have">In catalog</button><button class="pill" data-f="missing">Missing</button><button class="pill" data-f="tosearch" title="Not in your catalog and not searched for yet">To search</button><button class="pill" data-f="searched" title="Not in your catalog but already searched for on BPM Supreme">Searched</button></div>
-            <button class="btn ghost hidden" id="bNewSongs" title="Songs that were new in your catalog imports \u2014 stays until you clear it">New songs</button>
-            <button class="btn ghost hidden" id="bExportMissing">Export CSV</button>
-            <button class="btn ghost" id="bUndo" title="Nothing to undo" disabled style="opacity:.45">↶ Undo</button>
-            <label class="btn ghost" id="bShowWrap" title="When ticked, this list appears as a playlist in the Bingo Media Player" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="bShowPlayer" style="accent-color:var(--gold,#c9a84c)"> Show on Bingo Media Player</label>
-            <button class="btn ghost" id="bIndexLink" title="Link this list to a category in the Bingo index — or create one">Bingo index</button>
-            <button class="btn ghost" id="bTags" title="Search, rename, merge, add and delete every song tag — or copy / paste the whole list">Tags</button>
-            <button class="btn ghost" id="bSort" title="Fill in empty categories, subcategories and tags on the songs — you review first">Sort for me</button>
-            <button class="btn ghost" id="bTax" title="Add, rename or remove the song categories and subcategories">Categories</button>
-            <button class="btn ghost" id="bExtras" title="Extra songs for this list — ones that didn’t make the cut, saved here to use later">Extras</button>
-            <button class="btn ghost" id="bEditText" title="Edit this text list" aria-label="Edit this text list">✎</button>
-            <button class="btn ghost" id="bMore">More ⋯</button>
-            <button class="btn ghost" id="bImport">Import songs</button>
-            <button class="btn primary" id="bAdd">+ Add song</button>
+            <div class="chips seg" id="bFilter"><button class="pill on" data-f="all">All</button><button class="pill" data-f="have">In catalog</button><button class="pill" data-f="missing">Missing</button><button class="pill" data-f="tosearch" title="Not in your catalog and not searched for yet">To search</button><button class="pill" data-f="searched" title="Not in your catalog but already searched for on BPM Supreme">Searched</button></div>
+              <button class="btn ghost hidden" id="bNewSongs" title="Songs that were new in your catalog imports \u2014 stays until you clear it">New songs</button>
+            <span class="grow"></span>
+              <button class="btn ghost hidden" id="bExportMissing">Export CSV</button>
+              <button class="btn ghost" id="bUndo" title="Nothing to undo" disabled style="opacity:.45">↶ Undo</button>
+            <details class="vm "><summary class="btn ghost">Organize ▾</summary><div class="vm-list">
+              <button class="btn ghost" id="bSort" title="Fill in empty categories, subcategories and tags on the songs — you review first">Sort for me</button>
+              <button class="btn ghost" id="bTags" title="Search, rename, merge, add and delete every song tag — or copy / paste the whole list">Tags</button>
+              <button class="btn ghost" id="bTax" title="Add, rename or remove the song categories and subcategories">Categories</button>
+              <button class="btn ghost" id="bExtras" title="Extra songs for this list — ones that didn’t make the cut, saved here to use later">Extras</button>
+              <button class="btn ghost" id="bEditText" title="Edit this text list" aria-label="Edit this text list">Edit Text List</button>
+            </div></details>
           </div>
         </div>
         <div id="bGridWrap"><table id="bGrid"><thead></thead><tbody></tbody></table><div id="bNone" class="bEmpty hidden"></div><div id="bMoreRows" class="bEmpty hidden" style="padding:16px"></div></div>
@@ -631,20 +695,26 @@ textarea::placeholder{color:#8a8a8a !important}
       </div>
       <div id="pEditor" class="hidden" style="display:none;flex-direction:column;flex:1;min-height:0">
         <div class="top bTop">
-          <div class="titleBlock">
-            <input id="pName" class="catTitle" spellcheck="false" autocomplete="off" title="Click to rename">
-            <span id="pStats" class="bStats"></span>
+          <div class="hdRow">
+            <div class="hdTitle">
+              <input id="pName" class="catTitle" spellcheck="false" autocomplete="off" title="Click to rename">
+              <span id="pStats" class="bStats"></span>
+            </div>
+            <div class="hdActions">
+              <button class="btn primary" id="pAdd">+ Add question</button>
+            <details class="vm "><summary class="btn ghost">More ▾</summary><div class="vm-list">
+              <button class="btn ghost" id="pBulk">Bulk add</button>
+              <button class="btn ghost" id="pImport">Import CSV</button>
+              <button class="btn ghost" id="pExport">Export CSV</button>
+              <button class="btn ghost" id="pOpts">Manage options</button>
+              <button class="btn ghost" id="pDelSec">Delete section</button>
+            </div></details>
+            </div>
           </div>
-          <div class="tools">
+          <div class="hdRow tools">
             <input id="pQ" autocomplete="off" style="width:190px;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius);padding:9px 13px;color:var(--text);font:14px var(--font);outline:none">
-            <div class="chips" id="pDiffChips"><button class="pill on" data-d="">All</button><button class="pill" data-d="easy">Easy</button><button class="pill" data-d="medium">Medium</button><button class="pill" data-d="hard">Hard</button><button class="pill" data-d="extra hard">Extra Hard</button></div>
-            <select id="pFmtSel" style="background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius);padding:9px 10px;color:var(--text);font:13px var(--font);outline:none"></select>
-            <button class="btn ghost" id="pBulk">Bulk add</button>
-            <button class="btn ghost" id="pExport">Export CSV</button>
-            <button class="btn ghost" id="pImport">Import CSV</button>
-            <button class="btn ghost" id="pOpts">Manage options</button>
-            <button class="btn ghost" id="pDelSec">Delete section</button>
-            <button class="btn primary" id="pAdd">+ Add question</button>
+            <div class="chips seg" id="pDiffChips"><button class="pill on" data-d="">All</button><button class="pill" data-d="easy">Easy</button><button class="pill" data-d="medium">Medium</button><button class="pill" data-d="hard">Hard</button><button class="pill" data-d="extra hard">Extra Hard</button></div>
+              <select id="pFmtSel" style="background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius);padding:9px 10px;color:var(--text);font:13px var(--font);outline:none"></select>
           </div>
         </div>
         <div id="pGridWrap"><table id="pGrid"><thead><tr><th></th><th>Question</th><th>Correct answer</th><th>Round format</th><th>Subject</th><th>Category</th><th>Tags</th><th>Difficulty</th><th>Image rights</th><th id="pSecTh">Section</th></tr></thead><tbody></tbody></table><div id="pNone" class="hidden" style="padding:30px;text-align:center;color:var(--text3);font-family:var(--serif);font-style:italic"></div></div>
@@ -4654,7 +4724,7 @@ function setMode(m){
   $('#picShell').classList.toggle('hidden', m !== 'pictures');
   $('#evShell').classList.toggle('hidden', m !== 'events');
   $$('.modeSw button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
-  $('#navSub').textContent = (m === 'bingo' ? 'Bingo song lists' : m === 'pictures' ? 'Picture question library' : m === 'events' ? 'Rounds for each event' : 'Trivia question bank') + ' · build Oct 21 #14';
+  $('#navSub').textContent = (m === 'bingo' ? 'Bingo song lists' : m === 'pictures' ? 'Picture question library' : m === 'events' ? 'Rounds for each event' : 'Trivia question bank') + ' · build Dec 30 #15';
   $('#notesBtn').classList.toggle('hidden', m !== 'trivia');
   document.title = 'The Vault · Belladonna';
   if (m === 'bingo') renderBingoAll();
@@ -5738,6 +5808,15 @@ $('#bMore').addEventListener('click', () => {
   });
 });
 
+</script>
+<script>
+/* drop-down menus close after a choice, on an outside tap, or with Escape */
+document.addEventListener('click',function(e){
+  document.querySelectorAll('details.vm[open]').forEach(function(m){
+    if(!m.contains(e.target)||(e.target.closest('.vm-list .btn')))m.open=false;
+  });
+});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')document.querySelectorAll('details.vm[open]').forEach(function(m){m.open=false;});});
 </script>
 <style id="bn-fit-css">
 .bn-cap{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;line-height:1.3;margin:0 0 3px;text-align:left}
