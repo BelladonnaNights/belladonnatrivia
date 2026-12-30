@@ -467,7 +467,7 @@ textarea::placeholder{color:#8a8a8a !important}
 .top .btn{height:36px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 14px}
 .top #catType,.top #catSub,.top #bKind,.top #bSeason,.top #bSub,.top #pFmtSel,.top #venueSel,.top #usedWin{-webkit-appearance:none;appearance:none;height:34px;max-width:230px;padding:0 30px 0 14px!important;border:1px solid var(--border2)!important;border-radius:99px!important;background:var(--surface2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23c9a84c' stroke-width='1.4'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 12px center!important;color:var(--text)!important;font:10px var(--cinzel)!important;letter-spacing:.08em;text-transform:uppercase;outline:none;cursor:pointer;text-overflow:ellipsis}
 .top .hdSet .btn{height:34px;border-radius:99px}
-.tools #q,.tools #bQ,.tools #pQ{flex:1 1 220px;max-width:380px;width:auto!important;height:36px}
+.tools #q,.tools #bQ,.tools #pQ{flex:1 1 150px;max-width:380px;width:auto!important;height:36px}
 .tools .grow{margin-left:auto}
 .chips.seg{gap:0;border:1px solid var(--border2);border-radius:99px;padding:3px;max-width:100%;overflow-x:auto;scrollbar-width:none}
 .chips.seg .pill{border:0;border-radius:99px;padding:6px 14px;flex:0 0 auto}
@@ -589,7 +589,7 @@ textarea::placeholder{color:#8a8a8a !important}
             <label class="chk"><input type="checkbox" id="showArch"> Archived</label>
             <span class="grow"></span>
             <button class="btn ghost hidden" id="resetOrderBtn" title="Put the columns back in their saved order">Reset column order</button>
-            <details class="vm "><summary class="btn ghost">Organize ▾</summary><div class="vm-list">
+            <span class="hdActions"><details class="vm "><summary class="btn ghost">Organize ▾</summary><div class="vm-list">
               <button class="btn ghost" id="sortBtn" title="Fill in empty categories, subcategories and tags from keywords — you review first">Sort for me</button>
               <button class="btn ghost" id="tagsBtn" title="Search, rename, merge, add and delete every tag — or copy / paste the whole list">Tags</button>
               <button class="btn ghost" id="taxBtn" title="Add, rename or remove the categories, subcategories and topics">Manage categories</button>
@@ -600,7 +600,7 @@ textarea::placeholder{color:#8a8a8a !important}
               <button class="btn ghost" id="recatBtn" title="Export every question, have AI add categories and tags, and import them back. Questions stay in their sheets.">Add tags &amp; categories</button>
               <button class="btn ghost" id="qListBtn" title="A plain list of every question and answer, to paste into your AI so it doesn't repeat any">Question list</button>
               <button class="btn ghost" id="catListBtn" title="A list of every game with its About notes">Game list</button>
-            </div></details>
+            </div></details></span>
           </div>
         </div>
         <div id="tagBar" class="hidden"></div>
