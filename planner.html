@@ -1790,7 +1790,7 @@ function titleBlock(t, tail){
   if(!a) return name+tl;
   return altOnTop ? `<b class="alt-top">${escapeHtml(a)}</b><span class="alt2 sub">${name}${tl}</span>` : `${name}${tl}<span class="alt2">${escapeHtml(a)}</span>`;
 }
-function nameOrAltHas(t, q){ return (t.name||'').toLowerCase().includes(q) || altOf(t).toLowerCase().includes(q); }
+function nameOrAltHas(t, q){ return (t.name||'').toLowerCase().includes(q) || altOf(t).toLowerCase().includes(q) || String((t.venueMenu&&t.venueMenu.description)||t.description||'').toLowerCase().includes(q); }
 function jsq(s){ return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'"); }
 // Resolves a Pairs With id that may point into any of three libraries.
 // Cross-library refs are prefixed 'bingo:<id>' (a real Bingo category) or
