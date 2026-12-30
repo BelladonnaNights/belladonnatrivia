@@ -465,7 +465,7 @@ textarea::placeholder{color:#8a8a8a !important}
 .hdSet .aboutRow{flex:1 1 280px;width:auto;max-width:none;margin:0;flex-direction:row;align-items:center;gap:8px}
 .hdSet .aboutRow #aboutHdr{flex:1;min-width:0}
 .top .btn{height:36px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 14px}
-.top #catType,.top #catSub,.top #bKind,.top #bSeason,.top #bSub,.top #pFmtSel,.top #venueSel,.top #usedWin{-webkit-appearance:none;appearance:none;height:34px;max-width:230px;padding:0 30px 0 14px!important;border:1px solid var(--border2)!important;border-radius:99px!important;background:var(--surface2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23c9a84c' stroke-width='1.4'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 12px center!important;color:var(--text)!important;font:10px var(--cinzel)!important;letter-spacing:.08em;text-transform:uppercase;outline:none;cursor:pointer;text-overflow:ellipsis}
+.top #catType,.top #catSub,.top #bKind,.top #bSeason,.top #bSub,.top #pFmtSel,.top #venueSel,.top #usedWin{-webkit-appearance:none;appearance:none;height:34px;max-width:100%;padding:0 30px 0 14px!important;border:1px solid var(--border2)!important;border-radius:99px!important;background:var(--surface2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23c9a84c' stroke-width='1.4'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 12px center!important;color:var(--text)!important;font:10px var(--cinzel)!important;letter-spacing:.08em;text-transform:uppercase;outline:none;cursor:pointer;text-overflow:ellipsis}
 .top .hdSet .btn{height:34px;border-radius:99px}
 .tools #q,.tools #bQ,.tools #pQ{flex:1 1 150px;max-width:380px;width:auto!important;height:36px}
 .tools .grow{margin-left:auto}
@@ -5817,6 +5817,34 @@ document.addEventListener('click',function(e){
   });
 });
 document.addEventListener('keydown',function(e){if(e.key==='Escape')document.querySelectorAll('details.vm[open]').forEach(function(m){m.open=false;});});
+</script>
+<script>
+/* header dropdowns are sized to the words showing: Safari's own sizing ignores capitals and letter spacing and cuts them off */
+(function(){
+  var ids=['catType','catSub','bKind','bSeason','bSub','pFmtSel','venueSel','usedWin'],queued=false;
+  var ruler=document.createElement('span');
+  ruler.setAttribute('aria-hidden','true');
+  ruler.style.cssText='position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre';
+  function fit(){
+    queued=false;
+    ids.forEach(function(id){
+      var el=document.getElementById(id);if(!el||!el.options||!el.options.length)return;
+      var o=el.options[el.selectedIndex]||el.options[0],c=getComputedStyle(el);
+      ruler.style.font=c.font;ruler.style.fontFamily=c.fontFamily;ruler.style.fontSize=c.fontSize;
+      ruler.style.letterSpacing=c.letterSpacing;ruler.style.textTransform=c.textTransform;
+      ruler.textContent=o.text;
+      var w=Math.ceil(ruler.getBoundingClientRect().width)+52+'px';
+      if(el.style.width!==w)el.style.width=w;
+    });
+  }
+  function later(){if(!queued){queued=true;requestAnimationFrame(fit);}}
+  document.body.appendChild(ruler);
+  new MutationObserver(function(list){if(list.some(function(m){return m.target!==ruler;}))later();}).observe(document.body,{childList:true,subtree:true,characterData:true});
+  document.addEventListener('change',later);
+  document.addEventListener('click',function(){setTimeout(later,300);});
+  if(document.fonts){document.fonts.ready.then(later);document.fonts.addEventListener('loadingdone',later);}
+  later();
+})();
 </script>
 <style id="bn-fit-css">
 .bn-cap{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;line-height:1.3;margin:0 0 3px;text-align:left}
