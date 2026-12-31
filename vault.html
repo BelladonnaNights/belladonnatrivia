@@ -4420,7 +4420,7 @@ function startBingo(){
   B.unsubs.push(onSnapshot(collection(db, 'bingoLists'), snap => {
     B.lists = new Map(snap.docs.map(d => [d.id, prepList(d.id, d.data())]));
     B.loaded = true;
-    mirrorToPlayer();
+    mirrorToPlayer(); syncStars();
     try { mcRefresh(); } catch (e) {}
     if (!IDX.loaded) loadIndexCats();
     if (B.mode === 'bingo') renderBingoAll();
@@ -4451,6 +4451,8 @@ function startBingo(){
     for (const x of B.catSongs){ B.cat.add(B.catMode === 'title' ? x._tk : x._k); if (x.m && B.catMode !== 'title') B.cat.add(songKey(x.t, x.m)); }   // movie songs also match a list that names the movie as the artist
     B.catLoose = new Set(); B.bpmLoose = new Set();
     for (const x of B.catSongs){ const ks = looseKeysOf(x); ks.forEach(k => B.catLoose.add(k)); if (x.bpm) ks.forEach(k => B.bpmLoose.add(k)); }
+    if (!snap.metadata.fromCache) B.catReady = true;
+    syncStars();
     if (B.mode === 'bingo') renderBingoAll();
     try { mcRefresh(); } catch (e) {}
   }, () => {}));
@@ -5550,6 +5552,7 @@ async function loadIndexCats(){
     if (!IDX.live){ IDX.live = true; ronValue(rref(rtdb, 'bingo/landing/categories'), snap => {
       IDX.cats = new Map(Object.entries(snap.val() || {}).map(([id, c]) => [id, { id, ...c }]));
       if (B.curId && B.lists.has(B.curId)) updateIndexBtn();
+      syncStars();
     }, e => console.warn('Bingo index watch', e)); }
   } catch (e){ IDX.err = e; console.warn('Could not read the Bingo index', e); }
   if (B.curId && B.lists.has(B.curId)) updateIndexBtn();
@@ -5579,6 +5582,22 @@ async function saveNewListText(l, desc, tagText){
     }
     await loadIndexCats(); updateIndexBtn();
   } catch (e){ console.error(e); toast('The list was created, but the description and tags were not saved: ' + (e && e.message || e)); }
+}
+/* The Bingo index's "I Have Every Song In My Catalog" star, set from the linked list. Waits for the lists AND the catalog, so a half-loaded page never clears a star. */
+let starT = null;
+function syncStars(){
+  clearTimeout(starT);
+  starT = setTimeout(async () => {
+    if (!B.loaded || !B.catReady || !IDX.loaded || !rtdb) return;
+    const ups = {};
+    for (const c of IDX.cats.values()){
+      if (!c.vaultListId || c.classicBingo || c.themedBingo) continue;
+      const l = B.lists.get(c.vaultListId); if (!l || l.themed) continue;
+      const all = l.songs.length > 0 && l.songs.every(isOwned);
+      if (!!c.fullCatalog !== all) ups['bingo/landing/categories/' + c.id + '/fullCatalog'] = all;
+    }
+    if (Object.keys(ups).length){ try { await rupdate(rref(rtdb), ups); } catch (e){ console.warn('Full-catalog stars not saved', e); } }
+  }, 1500);
 }
 function renderBInfo(){
   const box = $('#bInfo'); if (!box) return;
