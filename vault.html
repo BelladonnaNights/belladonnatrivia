@@ -497,8 +497,9 @@ textarea::placeholder{color:#8a8a8a !important}
 </style>
 <style id="bInfoCss">
 #bInfo{display:flex;flex-direction:column;gap:8px;max-height:30vh;overflow:auto;margin:2px 0 4px}
+.bInfoRow select,#catRating,#catSection,#biRating{background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius);padding:7px 10px;color:var(--text);font:14px var(--font);letter-spacing:0;text-transform:none}
 #bInfo.hidden{display:none}
-.bInfoRow{display:grid;grid-template-columns:2fr 1fr;gap:10px}
+.bInfoRow{display:grid;grid-template-columns:2fr 1fr max-content;gap:10px;align-items:start}
 .bInfoRow label{display:flex;flex-direction:column;gap:3px;min-width:0;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--text3)}
 .bInfoRow textarea,#cgDesc{width:100%;box-sizing:border-box;resize:vertical;min-height:52px;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius);padding:8px 12px;color:var(--text);font:14px/1.45 var(--font);letter-spacing:0;text-transform:none;outline:none}
 .bInfoRow textarea:focus,#cgDesc:focus{border-color:var(--gold-glow2)}
@@ -587,6 +588,8 @@ textarea::placeholder{color:#8a8a8a !important}
             <button class="btn ghost sm" id="aboutBtn" type="button" title="Open the full About notes for this game">About</button>
             <input id="aboutHdr" type="text" autocomplete="off" spellcheck="true" title="Short description shown under the About button">
             <textarea id="catAbout" spellcheck="true" style="display:none"></textarea>
+            <select id="catSection" title="Section: Holiday and Themed are never picked by Randomize"><option value="">Automatic</option><option value="evergreen">Evergreen</option><option value="themed">Themed</option><option value="holiday">Holiday</option></select>
+            <select id="catRating" title="Family Friendly or Explicit"><option value="">Not Rated</option><option value="family">Family Friendly</option><option value="explicit">Explicit</option></select>
           </div>
           </div>
           <div class="hdRow tools">
@@ -1440,7 +1443,10 @@ async function aboutFindTid(vaultId){
 }
 async function aboutLoad(id){
   if (ABOUT.unsub){ try { ABOUT.unsub(); } catch (e){} ABOUT.unsub = null; }
+  if (ABOUT.unrate){ try { ABOUT.unrate(); } catch (e){} ABOUT.unrate = null; }
   ABOUT.tid = null; ABOUT.forId = id;
+  if (ABOUT.unsec){ try { ABOUT.unsec(); } catch (e){} ABOUT.unsec = null; }
+  $('#catRating').value = ''; $('#catSection').value = '';
   const ta = $('#catAbout'), c = S.cats.get(id);
   ta.value = (c && c.about) || ''; ABOUT.lastSaved = ta.value; aboutFit();
   { const h = $('#aboutHdr'); if (h) h.value = (c && c.aboutHeader) || ''; }
@@ -1449,6 +1455,8 @@ async function aboutLoad(id){
     if (ABOUT.forId !== id) return;
     ABOUT.tid = tid;
     if (!tid) return;
+    ABOUT.unrate = ronValue(rref(rtdb, 'trivia/categories/' + tid + '/rating'), snap => { if (ABOUT.forId === id) $('#catRating').value = snap.val() || ''; });
+    ABOUT.unsec = ronValue(rref(rtdb, 'trivia/categories/' + tid + '/section'), snap => { if (ABOUT.forId === id) $('#catSection').value = snap.val() || ''; });
     ABOUT.unsub = ronValue(rref(rtdb, 'trivia/categories/' + tid + '/venueMenu/description'), snap => {
       if (ABOUT.forId !== id) return;
       const v = snap.val() || '';
@@ -1457,6 +1465,24 @@ async function aboutLoad(id){
     });
   } catch (e){ console.warn('About blurb link unavailable:', e && e.message); }
 }
+$('#catRating').addEventListener('change', async () => {
+  const id = ABOUT.forId, v = $('#catRating').value || null; if (!id) return;
+  try {
+    if (!ABOUT.tid) ABOUT.tid = await aboutFindTid(id);
+    if (!ABOUT.tid){ $('#catRating').value = ''; toast('No linked Trivia category found yet, so the rating was not saved.'); return; }
+    await rupdate(rref(rtdb, 'trivia/categories/' + ABOUT.tid), { rating: v, updatedAt: Date.now() });
+    toast('Saved');
+  } catch (e){ toast('Not saved: ' + (e && e.message || e)); }
+});
+$('#catSection').addEventListener('change', async () => {
+  const id = ABOUT.forId, v = $('#catSection').value || null; if (!id) return;
+  try {
+    if (!ABOUT.tid) ABOUT.tid = await aboutFindTid(id);
+    if (!ABOUT.tid){ $('#catSection').value = ''; toast('No linked Trivia category found yet, so the section was not saved.'); return; }
+    await rupdate(rref(rtdb, 'trivia/categories/' + ABOUT.tid), { section: v, updatedAt: Date.now() });
+    toast('Saved');
+  } catch (e){ toast('Not saved: ' + (e && e.message || e)); }
+});
 function aboutFit(){ const b = $('#aboutBtn'); if (!b) return; const has = !!$('#catAbout').value.trim(); b.textContent = has ? 'About \u25CF' : 'About'; b.title = has ? 'Open the About notes (this game has notes)' : 'Open the About notes \u2014 none written yet'; }
 async function aboutSave(){
   const id = ABOUT.forId, ta = $('#catAbout'); if (!id) return;
@@ -4746,9 +4772,19 @@ function setMode(m){
 $$('.modeSw button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
 
 /* ── EVENTS: which Bingo list / Trivia game goes in each round of each event (saved on the HQ schedule gig) ── */
-const EV = { gigs: [], on: false, kar: [] };
+const EV = { gigs: [], on: false, kar: [], venues: {}, bingoCats: {}, triviaCats: {} };
+/* Family Friendly venues are never offered a category marked Explicit. */
+const famKey = n => String(n || '').toLowerCase().replace(/^the\s+/, '').replace(/[^a-z0-9]/g, '');
+const famVenue = g => Object.entries(EV.venues).some(([id, v]) => v && v.familyFriendly && (id === g.venueId || famKey(v.name) === famKey(g.venue)));
+function famItems(kind, items){
+  const bingo = kind === 'bingo', bad = Object.values(bingo ? EV.bingoCats : EV.triviaCats).filter(c => c && c.rating === 'explicit');
+  const ids = new Set(bad.map(c => bingo ? c.vaultListId : c.vaultCatId).filter(Boolean)), names = new Set(bad.map(c => famKey(bingo ? c.title : c.name)));
+  return items.filter(x => !ids.has(x.id) && !names.has(famKey(x.name)));
+}
 function startEvents(){
   if (EV.on) return; EV.on = true;
+  rtdb = rtdb || getDatabase(app);
+  [['venues', 'venues'], ['bingoCats', 'bingo/landing/categories'], ['triviaCats', 'trivia/categories']].forEach(([k, path]) => ronValue(rref(rtdb, path), sn => { EV[k] = sn.val() || {}; if (B.mode === 'events' && !document.activeElement?.matches?.('#evList select')) renderEvents(); }, () => {}));
   rget(rref(rtdb, 'trivia/categories')).then(sn => { const v = sn.val() || {}; EV.kar = Object.entries(v).filter(([id, c]) => c && c.plannerTier === 'karaoke' && !c.archived).map(([id, c]) => ({ id, name: c.name || c.title || '' })).filter(x => x.name).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })); if (B.mode === 'events') renderEvents(); }).catch(() => {});
   onSnapshot(collection(db, 'gig_schedule'), snap => {
     EV.gigs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -4774,8 +4810,8 @@ function renderEvents(){
   el.innerHTML = list.map(g => {
     const dt = new Date(g.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
     let h = `<div style="border:1px solid var(--border2);border-radius:12px;padding:14px 16px;margin-bottom:12px;background:var(--surface)"><div style="font-family:var(--cinzel);letter-spacing:.06em">${esc(g.bigName || g.kind || 'Event')}</div><div class="hint" style="margin:2px 0 8px">${esc(dt)} · ${esc(g.venue || '')}</div>`;
-    if (g.needBingo) for (let i = 0; i < Math.max(1, g.bingoRounds || 1); i++) h += row(g, 'bingo', i, 'Bingo round', bl);
-    if (g.needTrivia) for (let i = 0; i < Math.max(1, g.triviaRounds || 1); i++) h += row(g, 'trivia', i, 'Trivia round', tc);
+    if (g.needBingo) for (let i = 0; i < Math.max(1, g.bingoRounds || 1); i++) h += row(g, 'bingo', i, 'Bingo round', famVenue(g) ? famItems('bingo', bl) : bl);
+    if (g.needTrivia) for (let i = 0; i < Math.max(1, g.triviaRounds || 1); i++) h += row(g, 'trivia', i, 'Trivia round', famVenue(g) ? famItems('trivia', tc) : tc);
     if (g.needKaraoke) h += `<div style="display:flex;gap:10px;align-items:center;margin:6px 0"><span style="width:110px;flex:none;color:var(--text2)">Karaoke list</span><select data-ev="${esc(g.id)}|karaoke|0" style="flex:1;background:var(--surface2);color:var(--text);border:1px solid var(--border2);border-radius:8px;padding:7px 9px;font:13px var(--font)">${evOpts(EV.kar, g.karaokePick || null)}</select></div>`;
     return h + '</div>';
   }).join('');
@@ -5346,7 +5382,7 @@ function songsFromCSV(text, order){
 function openBingoImport(addTo){
   const l = addTo ? B.lists.get(addTo) : null;
   const body = document.createElement('div'); body.className = 'bImp';
-  body.innerHTML = (l ? '' : `<label class="fld">List name<input type="text" id="biName" placeholder="e.g. 90s Pop, Halloween Bingo…" autocomplete="off"></label><label class="fld">List type<select id="biKind"><option value="songs">Songs (Music Bingo)</option><option value="themed">Wildcard (words, phrases, emojis or pictures)</option></select></label><label class="fld">Description<textarea id="biDesc" rows="3" spellcheck="true" style="min-height:0"></textarea></label><label class="fld">Tags<input type="text" id="biTags" autocomplete="off"></label>`) +
+  body.innerHTML = (l ? '' : `<label class="fld">List name<input type="text" id="biName" placeholder="e.g. 90s Pop, Halloween Bingo…" autocomplete="off"></label><label class="fld">List type<select id="biKind"><option value="songs">Songs (Music Bingo)</option><option value="themed">Wildcard (words, phrases, emojis or pictures)</option></select></label><label class="fld">Description<textarea id="biDesc" rows="3" spellcheck="true" style="min-height:0"></textarea></label><label class="fld">Tags<input type="text" id="biTags" autocomplete="off"></label><label class="fld">Rating<select id="biRating"><option value="">Not Rated</option><option value="family">Family Friendly</option><option value="explicit">Explicit</option></select></label>`) +
     `<div class="two"><label class="fld">Each line looks like<select id="biOrder"><option value="song">Song – Artist</option><option value="full">Song – Artist – Movie / Show (e.g. Hakuna Matata – Disney – The Lion King)</option><option value="artist">Artist – Song</option><option value="movie">Movie – Song – Category (e.g. Aladdin – A Whole New World – Disney)</option><option value="show">Song – Movie / Show (e.g. I’ll Be There for You – Friends)</option></select></label>
      <label class="fld">…or choose a CSV / text file<input type="file" id="biFile" accept=".csv,.txt,.tsv,text/*"></label></div>
      <label class="fld" style="margin-bottom:.4rem">Paste your songs — one per line (numbering at the start of a line is ignored)<textarea id="biText" placeholder="Don't Stop Believin' - Journey\nBohemian Rhapsody - Queen"></textarea></label>
@@ -5382,14 +5418,14 @@ function openBingoImport(addTo){
       const name = $('#biName').value.trim(); if (!name){ toast('Give the list a name.'); $('#biName').focus(); return; }
       if ([...B.lists.values()].some(x => normName(x.name) === normName(name))){ toast('Another bingo list already has that name.'); return; }
       btn.disabled = true;
-      const desc = $('#biDesc').value.trim(), tagText = $('#biTags').value.trim(), themed = isThemed();
+      const desc = $('#biDesc').value.trim(), tagText = $('#biTags').value.trim(), rating = $('#biRating').value, themed = isThemed();
       const order = Math.max(0, ...[...B.lists.values()].map(x => Number(x.order) || 0)) + 1;
       const id = doc(collection(db, 'bingoLists')).id;
       await run(() => setDoc(bListRef(id), { name, songs: cleanSongs(uniq), order, archived: false, showOnPlayer: !isThemed(), ...(isThemed() ? { themed: true } : {}), createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
       pushUndo('Created list \u201c' + name + '\u201d', async () => { await run(() => deleteDoc(bListRef(id))); if (B.curId === id){ B.curId = null; LS.set('bLast', null); } renderBingoAll(); });
       closeModal(); selectBingo(id);
       toast('Created “' + name + '” with ' + uniq.length + ' songs.');
-      if (desc || tagText) await saveNewListText({ id, name, themed, songs: cleanSongs(uniq) }, desc, tagText);
+      if (desc || tagText || rating) await saveNewListText({ id, name, themed, songs: cleanSongs(uniq) }, desc, tagText, rating);
     }
   };
   openModal({ title: l ? 'Import songs into ' + l.name : 'New bingo list', body, wide: false, actions: [{ label: 'Cancel', onClick: closeModal }, { label: l ? 'Add songs' : 'Create list', primary: true, onClick: go }] });
@@ -5565,7 +5601,7 @@ const catTagsOf = c => (c && Array.isArray(c.genres) ? c.genres : []).join(', ')
 const catTextUpdate = (desc, tagText) => { const tags = String(tagText || '').split(',').map(x => x.trim()).filter(Boolean);
   return { 'venueMenu/description': String(desc || '').trim() || null, description: null, genres: tags.length ? tags : null, genre: tags[0] || null, tags: null }; };
 // A new list's description and tags live on its Bingo index category, so link the matching one or create it.
-async function saveNewListText(l, desc, tagText){
+async function saveNewListText(l, desc, tagText, rating){
   try {
     await loadIndexCats(); if (!IDX.loaded) throw IDX.err || new Error('Bingo index unavailable');
     const norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -5573,12 +5609,12 @@ async function saveNewListText(l, desc, tagText){
     const text = catTextUpdate(desc, tagText);
     if (same){
       if (same.classicBingo || !!same.themedBingo !== !!l.themed || (same.vaultListId && same.vaultListId !== l.id && B.lists.has(same.vaultListId))){ toast('The Bingo index already has a different “' + same.title + '” category, so the description and tags were not saved.'); return; }
-      await rupdate(rref(rtdb, 'bingo/landing/categories/' + same.id), { ...text, vaultListId: l.id, songs: listText(l, same.songFormat) });
+      await rupdate(rref(rtdb, 'bingo/landing/categories/' + same.id), { ...text, ...(rating ? { rating } : {}), vaultListId: l.id, songs: listText(l, same.songFormat) });
     } else {
       const id = 'cat_' + Date.now();
       const order = Math.max(-1, ...[...IDX.cats.values()].map(c => Number(c.order) || 0)) + 1;
       const tags = text.genres || [];
-      await rset(rref(rtdb, 'bingo/landing/categories/' + id), { id, title: l.name, genres: tags, genre: tags[0] || '', image: '', squareImage: '', songs: listText(l), spotifyUrl: '', spotifyQrUrl: '', status: 'live', order, classicBingo: false, themedBingo: !!l.themed, unified: true, venueMenu: { show: false, description: String(desc || '').trim(), bannerUrl: '' }, vaultListId: l.id });
+      await rset(rref(rtdb, 'bingo/landing/categories/' + id), { id, title: l.name, genres: tags, genre: tags[0] || '', image: '', squareImage: '', songs: listText(l), spotifyUrl: '', spotifyQrUrl: '', status: 'live', order, classicBingo: false, themedBingo: !!l.themed, unified: true, rating: rating || null, venueMenu: { show: false, description: String(desc || '').trim(), bannerUrl: '' }, vaultListId: l.id });
     }
     await loadIndexCats(); updateIndexBtn();
   } catch (e){ console.error(e); toast('The list was created, but the description and tags were not saved: ' + (e && e.message || e)); }
@@ -5602,18 +5638,19 @@ function syncStars(){
 function renderBInfo(){
   const box = $('#bInfo'); if (!box) return;
   const l = B.lists.get(B.curId), lk = l ? linkedCatsOf(l.id) : [];
-  const sig = lk.map(c => [c.id, c.title, catDescOf(c), catTagsOf(c)].join('\u0001')).join('\u0002');
+  const sig = lk.map(c => [c.id, c.title, catDescOf(c), catTagsOf(c), c.rating || ''].join('\u0001')).join('\u0002');
   if (box.contains(document.activeElement) || box.dataset.sig === sig) return;
   box.dataset.sig = sig; box.classList.toggle('hidden', !lk.length);
   box.innerHTML = lk.map(c => `<div class="bInfoRow" data-cat="${esc(c.id)}">
     <label>${lk.length > 1 ? esc(c.title) + ' — ' : ''}Description<textarea data-k="desc" rows="2" spellcheck="true">${esc(catDescOf(c))}</textarea></label>
-    <label>Tags<textarea data-k="tags" rows="2" spellcheck="false">${esc(catTagsOf(c))}</textarea></label></div>`).join('');
+    <label>Tags<textarea data-k="tags" rows="2" spellcheck="false">${esc(catTagsOf(c))}</textarea></label>
+    <label>Rating<select data-k="rating">${[['', 'Not Rated'], ['family', 'Family Friendly'], ['explicit', 'Explicit']].map(o => `<option value="${o[0]}" ${(c.rating || '') === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label></div>`).join('');
 }
 $('#bInfo').addEventListener('change', async e => {
   const row = e.target.closest('.bInfoRow'); if (!row) return;
   try {
     rtdb = rtdb || getDatabase(app);
-    await rupdate(rref(rtdb, 'bingo/landing/categories/' + row.dataset.cat), catTextUpdate(row.querySelector('[data-k="desc"]').value, row.querySelector('[data-k="tags"]').value));
+    await rupdate(rref(rtdb, 'bingo/landing/categories/' + row.dataset.cat), { ...catTextUpdate(row.querySelector('[data-k="desc"]').value, row.querySelector('[data-k="tags"]').value), rating: row.querySelector('[data-k="rating"]').value || null });
     toast('Saved');
   } catch (err){ console.error(err); toast('Not saved: ' + (err && err.message || err)); }
 });

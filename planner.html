@@ -763,6 +763,7 @@ a{color:inherit}
     </div>
     <label class="form-label">Host <span style="opacity:.6;font-weight:normal">(assigned in HQ → Venues → Edit Venue)</span></label>
     <input type="text" class="form-input" id="v-host" readonly>
+    <label class="form-label" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="v-family" style="width:auto;margin:0"> Family Friendly</label>
     <label class="form-label">Notes</label>
     <textarea class="form-textarea" id="v-notes" rows="2"></textarea>
     <div style="font-size:11px;color:var(--text3);margin:0.4rem 0;" id="v-slots-hint">Pay, status, source and notes apply to every night added here — edit an individual night afterward if one needs to be different.</div>
@@ -878,6 +879,10 @@ a{color:inherit}
     <div id="t-desc-wrap">
       <label class="form-label">Description <span style="opacity:.6;font-weight:normal">(what this category is about — shown to venues on the Venue Menu and in the Trivia &amp; Bingo admins)</span></label>
       <textarea class="form-textarea" id="t-desc" rows="3" placeholder="e.g. Teen supernatural shows — vampires, witches, monsters and melodrama. Think Buffy, Vampire Diaries, Charmed…"></textarea>
+<label class="form-label">Section</label>
+<select class="form-select" id="t-section"><option value="">Automatic</option><option value="evergreen">Evergreen</option><option value="themed">Themed</option><option value="holiday">Holiday</option></select>
+<label class="form-label">Rating</label>
+<select class="form-select" id="t-rating"><option value="">Not Rated</option><option value="family">Family Friendly</option><option value="explicit">Explicit</option></select>
     </div>
     <div id="t-banner-wrap">
       <label class="form-label">Banner image URL <span style="opacity:.6;font-weight:normal">(shown on the Venue Menu and anywhere else this category appears)</span></label>
@@ -1286,6 +1291,17 @@ async function vmxFindOrCreate(name,venueId,locationId){
   const rec={id,name,locationId:locationId||null,active:true,host:'',slots:{},links:{},migratedAt:Date.now(),updatedAt:Date.now()};
   await db_.ref('venues/'+id).set(rec);return {id,rec};
 }
+// Family Friendly venues: the switch lives on the master venue and on every app's venue record.
+async function vmxSetFamily(name,venueId,on){
+  const db_=VMX_RTDB();if(!db_||!name)return;
+  try{
+    const m=await vmxFindOrCreate(name,venueId);
+    const upd={};upd['venues/'+m.id+'/familyFriendly']=!!on;
+    const k=vmxKey(name);
+    (await vmxReadAll()).forEach(l=>{if(l.v.venueId===m.id||vmxKey(l.v.name)===k)upd[VMX_KIND_PATH[l.kind]+'/'+l.id+'/familyFriendly']=on?true:null;});
+    await db_.ref().update(upd);
+  }catch(e){console.warn('vmxSetFamily',e);vmxNotify('Family Friendly did NOT save: '+((e&&(e.code||e.message))||e),true);}
+}
 // a person edited one Planner/Bingo venue night → master slot (and VenueID stamped on it)
 async function vmxPushLegacy(kind,legacyId,v){
   try{
@@ -1301,6 +1317,7 @@ async function vmxPushLegacy(kind,legacyId,v){
     const upd={};upd['venues/'+m.id+'/slots/'+sid]=next;upd['venues/'+m.id+'/updatedAt']=Date.now();
     if(v.name&&!m.rec.name)upd['venues/'+m.id+'/name']=v.name;
     upd[VMX_KIND_PATH[kind]+'/'+legacyId+'/venueId']=m.id;
+    if(m.rec.familyFriendly===true)upd[VMX_KIND_PATH[kind]+'/'+legacyId+'/familyFriendly']=true;
     await db_.ref().update(upd);
     return m.id;
   }catch(e){console.warn('vmxPushLegacy',e);vmxNotify('Saved here, but the venue master record did NOT update: '+((e&&(e.code||e.message))||e),true);}
@@ -1333,6 +1350,7 @@ async function vmxApplyToLegacy(masterId,master,legacyAll){
       if(hit){used.add(hit.kind+'|'+hit.id);sl.ref={kind:hit.kind,id:hit.id};slotUpd['venues/'+masterId+'/slots/'+sid+'/ref']=sl.ref;}
     });
     legacy.forEach(l=>{if(l.v.venueId!==masterId)upd[VMX_KIND_PATH[l.kind]+'/'+l.id+'/venueId']=masterId;});
+    if(typeof master.familyFriendly==='boolean')legacy.forEach(l=>{if(!!l.v.familyFriendly!==master.familyFriendly)upd[VMX_KIND_PATH[l.kind]+'/'+l.id+'/familyFriendly']=master.familyFriendly?true:null;});
     Object.entries(master.slots).forEach(([sid,sl])=>{
       if(!sl.ref)return;const l=legacy.find(x=>x.kind===sl.ref.kind&&x.id===sl.ref.id);if(!l)return;
       const base=VMX_KIND_PATH[l.kind]+'/'+l.id+'/';
@@ -3539,7 +3557,8 @@ function showInlineSuggest(inputEl, dk, which){
   const likedSet = bingoSuggest ? new Set(((state.venues[currentVenueDetailId]||{}).likedCategoryIds)||[]) : new Set();
   const pairIds = bingoSuggest ? likedSet : (otherTheme ? new Set((otherTheme.pairsWith||[]).filter(pid=>state.themes[pid])) : new Set());
   const scope = bingoSuggest ? null : otherTheme ? pairScopeFor(otherTheme.tier) : (which==='trivia' ? (t=>t.tier!=='coordinating-music') : (t=>t.tier==='coordinating-music'));
-  let list = Object.entries(state.themes||{});
+  const famVid = row.dataset.vid || currentVenueDetailId;
+  let list = Object.entries(state.themes||{}).filter(([id])=>!famHidden(famVid,id));
   if(q) list = list.filter(([id,t])=>nameOrAltHas(t,q));
   list.sort((a,b)=>{
     const aP = pairIds.has(a[0])?0:1, bP = pairIds.has(b[0])?0:1;
@@ -3630,6 +3649,7 @@ function vdInlineSaveBingo(row, dk){
     if(entryId) db.ref(path+entryId).remove();
     flashSaved(row); return;
   }
+  if(status!=='cancelled' && famRefuse(id,[n1,n2])){ renderVdTimeline(); return; }
   const find = n=>{ if(!n) return null; const f = Object.entries(state.themes||{}).find(([cid,c])=>(c.name||'').trim().toLowerCase()===n.toLowerCase()); return f?f[0]:'NOTFOUND'; };
   let rounds = [];
   if(status!=='cancelled'){
@@ -3660,6 +3680,7 @@ function vdInlineSave(row, dk){
     flashSaved(row);
     return;
   }
+  if(famRefuse(id,[triviaName,musicName])){ renderVdTimeline(); return; }
   (async ()=>{
     let themeId=null;
     if(triviaName) themeId = noCreateMode ? findThemeIdByNameOnly(triviaName) : await resolveThemeIdByName(triviaName);
@@ -3959,6 +3980,7 @@ function openVenueModal(id){
   document.getElementById('v-status').value = v.status||'active';
   document.getElementById('v-source').value = v.source||'belladonna';
   document.getElementById('v-host').value = v.host||'';
+  document.getElementById('v-family').checked = !!v.familyFriendly;
   document.getElementById('v-notes').value = v.notes||'';
   document.getElementById('venue-delete-btn').style.display = id ? 'inline-block' : 'none';
   document.getElementById('v-cadence').value = v.cadence||'weekly';
@@ -4008,6 +4030,9 @@ function saveVenue(){
     locationId: selectedLocationId
   };
   setSyncStatus('syncing');
+  const famOn = document.getElementById('v-family').checked;
+  const famWas = !!(editingVenueId && (state.venues[editingVenueId]||{}).familyFriendly);
+  const famVid = editingVenueId ? ((state.venues[editingVenueId]||{}).venueId||'') : '';
   if(editingVenueId){
     // Editing one existing night in place — untouched from how this always worked.
     const data = Object.assign({name}, shared, {
@@ -4015,7 +4040,7 @@ function saveVenue(){
       time: vmxFmt(VMX_KIND_OF_MODE[plannerMode],vmxT24(document.getElementById('v-time').value))
     });
     const _eid=editingVenueId,_mode=plannerMode;
-    db.ref(MODE_PATHS[plannerMode].venues+'/'+editingVenueId).update(data).then(()=>{ toast('Venue saved.'); closeModal('venue-modal-overlay'); vmxPushLegacy(VMX_KIND_OF_MODE[_mode],_eid,Object.assign({},state.venues[_eid]||{},data)); });
+    db.ref(MODE_PATHS[plannerMode].venues+'/'+editingVenueId).update(data).then(()=>{ toast('Venue saved.'); closeModal('venue-modal-overlay'); vmxPushLegacy(VMX_KIND_OF_MODE[_mode],_eid,Object.assign({},state.venues[_eid]||{},data)).then(mid=>{ if(famOn!==famWas) vmxSetFamily(name,mid||famVid,famOn); }); });
     return;
   }
   let slots = collectVenueSlots();
@@ -4030,7 +4055,7 @@ function saveVenue(){
   db.ref().update(updates).then(()=>{
     toast(slots.length>1?`Venue saved — ${slots.length} nights added.`:'Venue saved.');
     closeModal('venue-modal-overlay');
-    Object.keys(updates).forEach(k=>{const id=k.split('/').pop();vmxPushLegacy(VMX_KIND_OF_MODE[_mode2],id,updates[k]);});
+    Promise.all(Object.keys(updates).map(k=>vmxPushLegacy(VMX_KIND_OF_MODE[_mode2],k.split('/').pop(),updates[k]))).then(ids=>{ if(famOn) vmxSetFamily(name,ids.find(Boolean)||'',true); });
   });
 }
 // ── Clean Up Imports: bulk-remove venues (and their scheduled nights) that came in from a CSV/spreadsheet import ──
@@ -4414,6 +4439,9 @@ function openThemeModal(key){
   editingThemeId = t ? t.id : null;
   const rec = t || {};
   editingThemeTags = safeTags(rec).slice();
+  document.getElementById('t-rating').value = rec.rating || '';
+  if(editingThemeSource==='bingo') watchCardSections();
+  document.getElementById('t-section').value = (editingThemeSource==='bingo' ? cardSections[bingoSectionKey(rec.title||rec.name)] : rec.section) || '';
   editingThemePairs = (rec.pairsWith||[]).map(normRef);
   const ownerLabel = editingThemeSource==='bingo' ? ' (Bingo library)' : editingThemeSource==='vm' ? ' (Venue Menu library)' : '';
   document.getElementById('theme-modal-title').textContent = (key ? 'Edit Theme' : 'Add Theme') + ownerLabel;
@@ -4553,6 +4581,8 @@ function saveTheme(){
     altName: (source==='trivia') ? (document.getElementById('t-alt').value.trim() || null) : undefined,
     tags: editingThemeTags,
     plannerTier: tier || null,
+    rating: document.getElementById('t-rating').value || null,
+    section: document.getElementById('t-section').value || null,
     pairsWith: canPair(tier) ? newPairs.map(r=>storeRef(r, source)) : null,
     karaokeSongs,
     plannerUsage: usage
@@ -4567,7 +4597,7 @@ function saveTheme(){
       rtdbUpdates[libPath+'/'+themeId] = { ...commonFields, type: 'trivia', createdAt: Date.now(), unified: true,
         notes: 'Created from the Planner — add sheets/images/music in Trivia Admin.', ...((descVal||bannerVal) ? {venueMenu:{...(descVal?{description:descVal}:{}), ...(bannerVal?{bannerUrl:bannerVal}:{})}} : {}), ...(bannerVal ? {bgImage:bannerVal} : {}) };
     } else {
-      ['name','altName','tags','plannerTier','pairsWith','karaokeSongs','plannerUsage'].forEach(f=>{ rtdbUpdates[libPath+'/'+themeId+'/'+f] = commonFields[f]; });
+      ['name','altName','tags','plannerTier','rating','section','pairsWith','karaokeSongs','plannerUsage'].forEach(f=>{ rtdbUpdates[libPath+'/'+themeId+'/'+f] = commonFields[f]; });
       rtdbUpdates[libPath+'/'+themeId+'/venueMenu/description'] = descVal || null;
       rtdbUpdates[libPath+'/'+themeId+'/venueMenu/bannerUrl'] = bannerVal || null;
       rtdbUpdates[libPath+'/'+themeId+'/bgImage'] = bannerVal || null;   // the Trivia app's own banner field — kept identical
@@ -4581,13 +4611,16 @@ function saveTheme(){
       rtdbUpdates[bPath+'/'+themeId+'/tags'] = null; }
     rtdbUpdates[bPath+'/'+themeId+'/description'] = null;
     rtdbUpdates[bPath+'/'+themeId+'/plannerTier'] = commonFields.plannerTier;
+    rtdbUpdates[bPath+'/'+themeId+'/rating'] = commonFields.rating;
+    // bingo sections are filed by name, the same record the Bingo index, Vault and HQ use
+    { const k = bingoSectionKey(name); if(k && commonFields.section && typeof dbFs!=='undefined') dbFs.collection('agent_config').doc('bingo_stock').set({groups:{[k]:commonFields.section}},{merge:true}).catch(e=>toast('Section not saved: '+e.message, true)); }
     rtdbUpdates[bPath+'/'+themeId+'/pairsWith'] = commonFields.pairsWith;
     rtdbUpdates[bPath+'/'+themeId+'/plannerUsage'] = commonFields.plannerUsage;
     rtdbUpdates[bPath+'/'+themeId+'/venueMenu/description'] = descVal || null;
     rtdbUpdates[bPath+'/'+themeId+'/venueMenu/bannerUrl'] = bannerVal || null;
   } else {
     const vmType = {karaoke:'Karaoke List','sing-along':'Sing-Along','mini-games':'Mini Games'}[tier];
-    const vmData = { name, tags: editingThemeTags.join(', '), pairsWith: commonFields.pairsWith || [], plannerTier: tier || null, updatedAt: Date.now() };
+    const vmData = { name, tags: editingThemeTags.join(', '), pairsWith: commonFields.pairsWith || [], plannerTier: tier || null, rating: commonFields.rating, section: commonFields.section, updatedAt: Date.now() };
     if(vmType) vmData.type = vmType;
     fsUpdates.push({ id: themeId, data: vmData });
   }
@@ -5049,7 +5082,7 @@ function renderBingoCatSuggest(slot){
   const q = input.value.trim().toLowerCase();
   if(!q){ box.innerHTML=''; return; }
   const matches = Object.entries(state.themes||{})
-    .filter(([id,t])=>nameOrAltHas(t,q))
+    .filter(([id,t])=>nameOrAltHas(t,q) && !famHidden((document.getElementById('gig-venue')||{}).value,id))
     .sort((a,b)=>(a[1].name||'').localeCompare(b[1].name||''))
     .slice(0,25);
   box.innerHTML = matches.length ? matches.map(([id,t])=>
@@ -5114,6 +5147,7 @@ function regularPairsHtml(i){
   const ids = new Set((t.pairsWith||[]).filter(id=>state.themes[id]));
   Object.entries(state.themes||{}).forEach(([id,o])=>{ if(id!==r.themeId && (o.pairsWith||[]).includes(r.themeId)) ids.add(id); });
   ids.delete(r.themeId);
+  [...ids].forEach(id=>{ if(famHidden((document.getElementById('gig-venue')||{}).value,id)) ids.delete(id); });
   const cur = gigCtx.rounds[2] && gigCtx.rounds[2].themeId;
   const rows = [...ids].map(id=>{ const p=state.themes[id];
     return `<div class="theme-opt${cur===id?' active-pick':''}" onclick="pickRegularPair('${jsq(id)}')">${titleBlock(p, ` <span style="color:var(--text3)">· ${TIER_LABELS[p.tier]||'untagged'}</span>`)}</div>`; }).join('');
@@ -5180,7 +5214,7 @@ function rollRound(i){
   } else {
     pool = Object.keys(state.themes||{});
   }
-  pool = pool.filter(id=>state.themes[id] && !taken.has(id) && !isDiceExcluded(id));
+  pool = pool.filter(id=>state.themes[id] && !taken.has(id) && !isDiceExcluded(id) && !famHidden(venueId,id));
   // Regular Trivia Night: Round 2 is always a plain (non-music) trivia category, Round 3 always a music trivia category.
   if(gigCtx.regularTrivia && (i===1||i===2)){
     const want = i===1 ? 'evergreen-topic' : 'coordinating-music';
@@ -5246,7 +5280,7 @@ function renderRoundInputSuggest(i){
   if(!q){ box.innerHTML=''; return; }
   const usedIds = new Set(gigCtx.rounds.map(r=>r.themeId).filter(Boolean));
   const list = Object.entries(state.themes||{})
-    .filter(([id,t])=>!usedIds.has(id) && nameOrAltHas(t,q))
+    .filter(([id,t])=>!usedIds.has(id) && nameOrAltHas(t,q) && !famHidden((document.getElementById('gig-venue')||{}).value,id))
     .sort((a,b)=>(a[1].name||'').localeCompare(b[1].name||''))
     .slice(0,25);
   box.innerHTML = list.length ? list.map(([id,t])=>
@@ -5294,7 +5328,7 @@ function renderRoundSuggestPanel(){
   document.getElementById('gig-round-suggest-label').textContent = tier==='featured'
     ? "This Theme Set's saved pairings — click one to drop it into the next open round."
     : "Saved pairings for this category — click one to drop it into the next open round.";
-  const pairs = (t.pairsWith||[]).map(id=>[id,state.themes[id]]).filter(([id,p])=>p && id!==r0.themeId);
+  const pairs = (t.pairsWith||[]).map(id=>[id,state.themes[id]]).filter(([id,p])=>p && id!==r0.themeId && !famHidden((document.getElementById('gig-venue')||{}).value,id));
   const usedIds = new Set(gigCtx.rounds.map(r=>r.themeId).filter(Boolean));
   document.getElementById('gig-round-suggest-list').innerHTML = pairs.length ? pairs.map(([id,p])=>
     `<div class="theme-opt${usedIds.has(id)?' active-pick':''}" onclick="pickRoundSuggestion('${id}')">${titleBlock(p, ` <span style="color:var(--text3)">· ${TIER_LABELS[p.tier]||''}</span>`)}</div>`
@@ -5589,6 +5623,7 @@ function saveGigNight(){
     return;
   }
   let rounds = (gigCtx.rounds||[]).filter(r=>r && r.name && r.name.trim());
+  if(status!=='cancelled' && famRefuse(venueId, rounds.map(r=>r.name.trim()))) return;
   if(plannerMode==='karaoke') rounds = rounds.slice(0,1);
   if(plannerMode==='karaoke' && !rounds.length && status==='planned'){
     // plain regular karaoke — a planned night with no themed list
@@ -5672,11 +5707,11 @@ function likedShownIds(){
 function renderLikedCats(){
   const ids = likedShownIds();
   document.getElementById('bingo-liked-list').innerHTML = ids.length ? ids.map(id=>`<label style="display:flex;align-items:center;gap:0.5rem;padding:0.25rem 0.3rem;cursor:pointer;font-size:13px;text-transform:none;letter-spacing:0;">
-    <input type="checkbox" style="width:auto;margin:0" ${likedDraft.has(id)?'checked':''} onchange="toggleLikedCat('${id}',this.checked)"><span>${escapeHtml(state.themes[id].name||'')}</span></label>`).join('') : '<div class="empty-state">No categories match.</div>';
+    <input type="checkbox" style="width:auto;margin:0" ${likedDraft.has(id)?'checked':''} ${famHidden(currentVenueDetailId,id)?'disabled':''} onchange="toggleLikedCat('${id}',this.checked)"><span${famHidden(currentVenueDetailId,id)?' style="opacity:.45"':''}>${escapeHtml(state.themes[id].name||'')}${famHidden(currentVenueDetailId,id)?' (Explicit)':''}</span></label>`).join('') : '<div class="empty-state">No categories match.</div>';
   document.getElementById('bingo-liked-count').textContent = likedDraft.size+' liked';
 }
 function toggleLikedCat(id,on){ if(on) likedDraft.add(id); else likedDraft.delete(id); document.getElementById('bingo-liked-count').textContent = likedDraft.size+' liked'; }
-function likedCatsBulk(on){ likedShownIds().forEach(id=>{ if(on) likedDraft.add(id); else likedDraft.delete(id); }); renderLikedCats(); }
+function likedCatsBulk(on){ likedShownIds().filter(id=>!famHidden(currentVenueDetailId,id)).forEach(id=>{ if(on) likedDraft.add(id); else likedDraft.delete(id); }); renderLikedCats(); }
 function saveLikedCats(){
   const id = currentVenueDetailId; if(!id) return;
   const arr = [...likedDraft];
@@ -5703,8 +5738,15 @@ function watchCardSections(){
   if(cardSectionsOn||!dbFs) return; cardSectionsOn=true;
   dbFs.collection('agent_config').doc('bingo_stock').onSnapshot(d=>{ cardSections=(d.exists&&d.data().groups)||{}; }, e=>{ cardSectionsOn=false; console.warn('card sections',e); });
 }
+function bingoSectionKey(n){ return String(n||'').toLowerCase().replace(/bingo/g,'').replace(/[^a-z0-9]/g,''); }
 function isNoRandomCat(cid){
   const t = state.themes[cid]; if(!t) return true;
+  if(['featured','feature-trivia','theme-night'].includes(normTier(t.tier))) return true;
+  if(plannerMode!=='bingo'){
+    // Section set by hand on the category wins over the name guess below
+    if(t.section==='themed'||t.section==='holiday') return true;
+    if(t.section==='evergreen') return false;
+  }
   if(plannerMode==='bingo'){
     if(t.themedBingo) return true;  // Wildcard Bingo
     const sec = cardSections[String(t.name||'').toLowerCase().replace(/bingo/g,'').replace(/[^a-z0-9]/g,'')];
@@ -5713,12 +5755,20 @@ function isNoRandomCat(cid){
     if(sec==='evergreen') return false;
     if(/holiday|christmas/i.test([t.group,t.genre].concat(t.genres||[]).join(' '))) return true;
   }
-  if(['featured','feature-trivia','theme-night'].includes(normTier(t.tier))) return true;
   if(safeTags(t).map(x=>String(x).toLowerCase()).includes('holiday')) return true;
   return /(christmas|halloween|thanksgiving|valentine|st\.?\s?patrick|easter|4th of july|fourth of july|new year|holiday|xmas)/i.test(t.name||'');
 }
 function randPoolFor(v){ return likedPoolFor(v).filter(c=>!isNoRandomCat(c)); }
-function likedPoolFor(v){ return (v.likedCategoryIds||[]).filter(c=>state.themes[c]&&!(plannerMode==='trivia'&&state.themes[c].tier==='karaoke')); }
+function likedPoolFor(v){ return (v.likedCategoryIds||[]).filter(c=>state.themes[c]&&!(plannerMode==='trivia'&&state.themes[c].tier==='karaoke')&&!famBlocked(v,c)); }
+// Family Friendly venues never get a category marked Explicit.
+function famBlocked(v,cid){ return !!(v && v.familyFriendly && state.themes[cid] && state.themes[cid].rating==='explicit'); }
+function famHidden(venueId,cid){ return famBlocked(state.venues[venueId],cid); }
+function famRefuse(venueId,names){
+  const hit=(names||[]).filter(Boolean).find(n=>Object.keys(state.themes||{}).some(id=>(state.themes[id].name||'').trim().toLowerCase()===String(n).trim().toLowerCase()&&famHidden(venueId,id)));
+  if(!hit) return false;
+  toast(hit+' is Explicit and '+((state.venues[venueId]||{}).name||'this venue')+' is Family Friendly.', true);
+  return true;
+}
 function randomizeBingoModal(){
   const venueId = document.getElementById('gig-venue').value;
   const dk = document.getElementById('gig-date').value;
@@ -5800,7 +5850,7 @@ async function randomizeTrivia(overwrite){
   // ── Music pairing ──
   // Each night's music category is a random one paired with that night's trivia category.
   // Every 4th time a trivia category is used at this venue, the music category is a NON-paired one instead.
-  const musicIds = Object.keys(state.themes).filter(isMusic);
+  const musicIds = Object.keys(state.themes).filter(c=>isMusic(c)&&!famBlocked(v,c)&&!isNoRandomCat(c));
   const lastMusic = {};                       // music id -> latest date used at this venue (for variety)
   const useCount = {};                        // trivia id -> times used at this venue so far
   Object.entries(gigs).forEach(([dk,g])=>{
@@ -5819,7 +5869,7 @@ async function randomizeTrivia(overwrite){
     assigned[dk] = pick;
     const tid = pick[0];
     useCount[tid] = (useCount[tid]||0)+1;
-    const paired = ((state.themes[tid]||{}).pairsWith||[]).filter(pid=>state.themes[pid] && isMusic(pid));
+    const paired = ((state.themes[tid]||{}).pairsWith||[]).filter(pid=>state.themes[pid] && isMusic(pid) && !famBlocked(v,pid) && !isNoRandomCat(pid));
     const unpaired = musicIds.filter(m=>!paired.includes(m));
     let musicId = null;
     if(useCount[tid] % 4 === 0 && unpaired.length){ musicId = leastRecent(unpaired, dk); unpairedNights++; }
@@ -5847,6 +5897,7 @@ function saveBingoGig(venueId,dateKey,status,note,typedName1,typedName2,host){
     return found ? found[0] : 'NOTFOUND';
   }
   let rounds = [];
+  if(!cancelled && famRefuse(venueId,[typedName1,typedName2])){ setSyncStatus('synced'); return; }
   if(!cancelled){
     const c1 = resolveCat(typedName1), c2 = resolveCat(typedName2);
     if(c1==='NOTFOUND' || c2==='NOTFOUND'){

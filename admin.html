@@ -1552,6 +1552,13 @@ body.hb-open{overflow:hidden}
         <textarea class="field-input" id="f-vm-description" rows="3" style="resize:vertical" placeholder="e.g. Teen supernatural shows — vampires, witches, monsters and melodrama…"></textarea>
       </div>
 
+      <div class="field" style="margin-top:1.25rem;display:flex;gap:12px;flex-wrap:wrap">
+        <div style="flex:1;min-width:160px"><div class="field-label">Section</div>
+          <select class="field-input" id="f-section"><option value="">Automatic</option><option value="evergreen">Evergreen</option><option value="themed">Themed</option><option value="holiday">Holiday</option></select></div>
+        <div style="flex:1;min-width:160px"><div class="field-label">Rating</div>
+          <select class="field-input" id="f-rating"><option value="">Not Rated</option><option value="family">Family Friendly</option><option value="explicit">Explicit</option></select></div>
+      </div>
+
       <div class="field" style="margin-top:1.25rem">
         <div class="field-label">Notes (optional)</div>
         <input class="field-input" id="f-notes" placeholder="Any notes about this category…"/>
@@ -1768,6 +1775,8 @@ db.ref('trivia/planner/venues').on('value', snap=>{
 function todayKeyLocal(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function onVenueSelectChange(){
   selectedVenueId = document.getElementById('venue-select').value;
+  dropExplicitFromLineup();
+  renderLibrary();
   const preview = document.getElementById('venue-theme-preview');
   selectedVenueGig = null;
   if(!selectedVenueId){ preview.style.display='none'; return; }
@@ -2180,11 +2189,22 @@ window.addEventListener('resize', fitTextBanners);
 document.addEventListener('DOMContentLoaded', syncBannerToggle);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitTextBanners);
 
+let famVenues = {};
+db.ref('trivia/planner/venues').on('value', snap=>{ famVenues = snap.val() || {}; dropExplicitFromLineup(); if(categories.length) renderLibrary(); });
+function famBlocked(venueId, catId){
+  const v = famVenues[venueId], c = categories.find(x=>x.id===catId);
+  return !!(v && v.familyFriendly && c && c.rating === 'explicit');
+}
+function dropExplicitFromLineup(){
+  let n = 0;
+  lineup.forEach((id,i)=>{ if(id && famBlocked(selectedVenueId, id)){ lineup[i] = null; n++; } });
+  if(n){ saveLineup(); renderLineup(); toast('Removed ' + n + ' Explicit ' + (n===1?'category':'categories') + ' for this Family Friendly venue.'); }
+}
 function renderLibrary() {
   const grid = document.getElementById('cat-grid');
   const searchVal = (document.getElementById('search-input')?.value||'').toLowerCase().trim();
 
-  let filtered = categories.filter(c => !hiddenFromTrivia(c));
+  let filtered = categories.filter(c => !hiddenFromTrivia(c) && !famBlocked(selectedVenueId, c.id));
 
   // Filter by tags (show categories that match ANY selected tag)
   if(activeGenres.size > 0) {
@@ -2692,6 +2712,8 @@ function openModal(id) {
   document.getElementById('f-canva-bg').value     = cat?.canvaBgUrl     || '';
   document.getElementById('f-notes').value       = cat?.notes      || '';
   document.getElementById('f-vm-description').value = (cat && cat.venueMenu && cat.venueMenu.description) || '';
+  document.getElementById('f-section').value = (cat && cat.section) || '';
+  document.getElementById('f-rating').value = (cat && cat.rating) || '';
   fillVaultSelect(cat?.vaultCatId || '');
   { const vs = document.getElementById('f-vault'); if(vs){ vs.dataset.touched=''; vs.onchange = () => { vs.dataset.touched='1'; updateVaultLinkHint(); }; } }
   updateVaultLinkHint();
@@ -2839,6 +2861,8 @@ async function saveCategory() {
   const vaultOptOutUpdate = vaultCatId ? null : (_vs && _vs.dataset.touched === '1' ? true : undefined);
   const data = {songList, name, altName, genre, type, sheetUrl, tabName, vaultCatId, linkedCatId, folderUrl, bgImage, bgIntro, bgQuestion, bgPlain, thankYouUrl, catType, canvaDesignId, canvaBgUrl, notes, attributions, defaultQCount, defaultShowAnswers, defaultTwoPass, defaultTimed, updatedAt: Date.now()};
   if(vaultOptOutUpdate !== undefined) data.vaultOptOut = vaultOptOutUpdate;
+  data.section = document.getElementById('f-section').value || null;
+  data.rating = document.getElementById('f-rating').value || null;
   const descVal = (document.getElementById('f-vm-description').value||'').trim();
 
   try {
@@ -4289,8 +4313,9 @@ function populateSchedVenueDropdowns() {
 }
 
 function renderSchedCatDropdowns() {
-  const opts = '<option value="">— pick a category —</option>' + categories.filter(c => !hiddenFromTrivia(c)).map(c => `<option value="${c.id}">${c.name}${c.altName ? ' — ' + c.altName : ''}</option>`).join('');
-  const optsOpt = '<option value="">(none)</option>' + categories.filter(c => !hiddenFromTrivia(c)).map(c => `<option value="${c.id}">${c.name}${c.altName ? ' — ' + c.altName : ''}</option>`).join('');
+  const venueId = document.getElementById('sched-venue-select')?.value || '';
+  const opts = '<option value="">— pick a category —</option>' + categories.filter(c => !hiddenFromTrivia(c) && !famBlocked(venueId, c.id)).map(c => `<option value="${c.id}">${c.name}${c.altName ? ' — ' + c.altName : ''}</option>`).join('');
+  const optsOpt = '<option value="">(none)</option>' + categories.filter(c => !hiddenFromTrivia(c) && !famBlocked(venueId, c.id)).map(c => `<option value="${c.id}">${c.name}${c.altName ? ' — ' + c.altName : ''}</option>`).join('');
   const editId = document.getElementById('sched-edit-id')?.value;
   const entry = editId ? triviaScheduleEntries.find(e => e.id === editId) : null;
   const rounds = entry ? (entry.rounds || []) : [];
@@ -4306,6 +4331,9 @@ function renderSchedCatDropdowns() {
 
 function updateSchedRecentHint() {
   const venueId = document.getElementById('sched-venue-select').value;
+  { const ids = [1,2,3,4,5].map(i=>'sched-round-'+i), picked = ids.map(i=>document.getElementById(i)?.value || '');
+    renderSchedCatDropdowns();
+    ids.forEach((i,n)=>{ const el = document.getElementById(i); if(el) el.value = famBlocked(venueId, picked[n]) ? '' : picked[n]; }); }
   const wrap = document.getElementById('recent-hint-wrap');
   const list = document.getElementById('recent-hint-list');
   if(!venueId || !wrap) { if(wrap) wrap.style.display = 'none'; return; }
@@ -4337,6 +4365,7 @@ function saveSchedEntry() {
   if(!venueId) { toast('Pick a venue', true); return; }
   const rounds = [1,2,3,4,5].map(i => document.getElementById('sched-round-'+i)?.value || '').filter(Boolean);
   if(!rounds.length) { toast('Pick at least one round category', true); return; }
+  if(rounds.some(c=>famBlocked(venueId, c))) { toast('That venue is Family Friendly. Pick a category that is not Explicit.', true); return; }
   const notes = document.getElementById('sched-notes').value.trim();
   const editId = document.getElementById('sched-edit-id').value;
   const id = editId || 'sched_' + Date.now();
@@ -4610,6 +4639,7 @@ function bulkSchedParse() {
       const catName = seg.slice(colonIdx+1).trim().toLowerCase();
       let match = categories.find(c => c.name.toLowerCase() === catName);
       if(!match) match = categories.find(c => c.name.toLowerCase().includes(catName) || catName.includes(c.name.toLowerCase()));
+      if(match && famBlocked(venueId, match.id)) match = null;
       return { raw: seg.slice(colonIdx+1).trim(), catId: match ? match.id : null, catTitle: match ? match.name : null };
     }).filter(Boolean);
     if(!rounds.length) { errors.push('Line ' + (li+1) + ': no rounds found'); return; }
