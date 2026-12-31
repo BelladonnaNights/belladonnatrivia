@@ -4462,18 +4462,18 @@ async function mirrorToPlayer(){
    ═══════════════════════════════════════════════════════════ */
 const X_BUCKETS = 8;
 const xBucket = k => { let h = 0; for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0; return h % X_BUCKETS; };
-/* How the files are labelled: (Dirty) = explicit. A (Clean) copy, or a second copy without (Dirty), is the clean one. */
+/* How the files are labelled: (E) = explicit (Dirty and Explicit read the same). A (Clean) copy, or a second copy without (E), is the clean one. */
 function xTags(t){   // the title without its version label, and what that label says
   let dirty = false, clean = false, other = false;
   const read = g => {
     if (/\b(feat|ft|featuring|with)\b/i.test(g)) return g;
-    if (/\bdirty\b/i.test(g)) dirty = true;
+    if (/\b(dirty|explicit)\b/i.test(g) || /^[\(\[]\s*e\s*[\)\]]$/i.test(g)) dirty = true;
     else if (/\b(clean|edited|amended|censored)\b/i.test(g)) clean = true;
     else if (/\bradio (edit|version|mix)\b/i.test(g)) other = true;
     else return g;
     return ' ';
   };
-  const bare = String(t || '').replace(/[\(\[][^\)\]]*[\)\]]/g, read).replace(/\s[-–]\s*(dirty|clean|radio edit|radio version)\s*$/i, read).replace(/\s+/g, ' ').trim();
+  const bare = String(t || '').replace(/[\(\[][^\)\]]*[\)\]]/g, read).replace(/\s[-–]\s*(dirty|explicit|clean|radio edit|radio version)\s*$/i, read).replace(/\s+/g, ' ').trim();
   return { bare, dirty, clean, other };
 }
 const X_KEYS = new Map();   // worked out once per song, so long lists stay quick
@@ -5134,7 +5134,7 @@ function setMode(m){
   $('#picShell').classList.toggle('hidden', m !== 'pictures');
   $('#evShell').classList.toggle('hidden', m !== 'events');
   $$('.modeSw button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
-  $('#navSub').textContent = (m === 'bingo' ? 'Bingo song lists' : m === 'pictures' ? 'Picture question library' : m === 'events' ? 'Rounds for each event' : 'Trivia question bank') + ' · build Dec 30 #20';
+  $('#navSub').textContent = (m === 'bingo' ? 'Bingo song lists' : m === 'pictures' ? 'Picture question library' : m === 'events' ? 'Rounds for each event' : 'Trivia question bank') + ' · build Dec 30 #21';
   $('#notesBtn').classList.toggle('hidden', m !== 'trivia');
   document.title = 'The Vault · Belladonna';
   if (m === 'bingo') renderBingoAll();
