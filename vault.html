@@ -4460,25 +4460,48 @@ async function mirrorToPlayer(){
    ═══════════════════════════════════════════════════════════ */
 const X_BUCKETS = 8;
 const xBucket = k => { let h = 0; for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0; return h % X_BUCKETS; };
-const xKey = (t, a) => looseKey(t, a);
-function xOf(t, a){
-  if (!B.ex || !t) return null;
-  return B.ex.get(xKey(t, a)) || artParts(a).map(p => B.ex.get(xKey(t, p))).find(Boolean) || null;
+/* How the files are labelled: (Dirty) = explicit. A (Clean) copy, or a second copy without (Dirty), is the clean one. */
+function xTags(t){   // the title without its version label, and what that label says
+  let dirty = false, clean = false, other = false;
+  const read = g => {
+    if (/\b(feat|ft|featuring|with)\b/i.test(g)) return g;
+    if (/\bdirty\b/i.test(g)) dirty = true;
+    else if (/\b(clean|edited|amended|censored)\b/i.test(g)) clean = true;
+    else if (/\bradio (edit|version|mix)\b/i.test(g)) other = true;
+    else return g;
+    return ' ';
+  };
+  const bare = String(t || '').replace(/[\(\[][^\)\]]*[\)\]]/g, read).replace(/\s[-–]\s*(dirty|clean|radio edit|radio version)\s*$/i, read).replace(/\s+/g, ' ').trim();
+  return { bare, dirty, clean, other };
 }
-const X_CLEAN_TAG = /[\(\[][^\)\]]*\b(clean|radio edit|radio version|radio mix|edited|amended|censored)\b[^\)\]]*[\)\]]|\s[-–]\s[^\(\)\[\]]*\b(clean|radio edit|radio version)\b[^\(\)\[\]]*$/gi;
-function xInCatalog(t, a){   // is there a copy labelled Clean or Radio Edit in the imported catalog?
+const xKey = (t, a) => looseKey(xTags(t).bare, a);
+function xCopies(t, a){   // which copies of this song are in the imported catalog
   if (B.xCatFor !== B.catSongs){
-    B.xCatFor = B.catSongs; B.xCat = new Set();
+    B.xCatFor = B.catSongs; B.xCat = new Map();
     for (const x of B.catSongs){
-      const bare = String(x.t || '').replace(X_CLEAN_TAG, ' ');
-      if (bare === String(x.t || '')) continue;
-      B.xCat.add(xKey(bare, x.a)); for (const p of artParts(x.a)) B.xCat.add(xKey(bare, p));
+      const g = xTags(x.t);
+      for (const who of new Set([x.a, ...artParts(x.a), ...(x.m ? [x.m] : [])])){
+        const k = looseKey(g.bare, who), c = B.xCat.get(k) || B.xCat.set(k, { dirty: false, clean: false, plain: false }).get(k);
+        if (g.dirty) c.dirty = true; else if (g.clean) c.clean = true; else c.plain = true;
+      }
     }
   }
-  return !!B.xCat && (B.xCat.has(xKey(t, a)) || artParts(a).some(p => B.xCat.has(xKey(t, p))));
+  if (!B.xCat) return null;
+  return B.xCat.get(xKey(t, a)) || artParts(a).map(p => B.xCat.get(xKey(t, p))).find(Boolean) || null;
+}
+const xStored = (t, a) => !B.ex ? null : B.ex.get(xKey(t, a)) || artParts(a).map(p => B.ex.get(xKey(t, p))).find(Boolean) || null;
+/* What counts, in order: set by hand, then the file labels, then the online check. */
+function xOf(t, a){
+  if (!t) return null;
+  const e = xStored(t, a);
+  if (e && e.h) return e;
+  const has = xCopies(t, a), c = (e && e.c) || '';
+  if ((has && (has.dirty || has.clean)) || xTags(t).dirty) return { x: 1, c, o: '' };
+  if (has && has.plain) return { x: 0, c: '', o: '' };
+  return e;
 }
 // do we own a clean copy? What was set by hand wins; otherwise the catalog decides.
-function xOwn(t, a){ const e = xOf(t, a); return e && e.o === 'y' ? true : e && e.o === 'n' ? false : xInCatalog(t, a); }
+function xOwn(t, a){ const e = xOf(t, a); if (e && e.o) return e.o === 'y'; const h = xCopies(t, a); return !!h && (h.clean || (h.dirty && h.plain)); }
 const xNeed = (t, a) => { const e = xOf(t, a); return !!(e && e.x === 1 && (e.c === 'y' || e.c === 'm') && !xOwn(t, a)); };
 function xLabel(t, a){
   const e = xOf(t, a);
@@ -4535,6 +4558,7 @@ async function xSearch(q){
 }
 /* Returns {x, c} for a song, false when it isn't in Deezer's catalog, or null when the search itself failed. */
 async function xLookup(t, a){
+  t = xTags(t).bare;
   const main = artParts(a)[0] || normSong(a), title = normLoose(t);
   let r = null;
   for (let i = 0; i < 3; i++){
@@ -4555,7 +4579,7 @@ async function xLookup(t, a){
   const code = d => Number(d.explicit_content_lyrics);
   const isX = d => d.explicit_lyrics === true || code(d) === 1 || code(d) === 4;
   if (!same.some(isX)) return { x: 0, c: '' };
-  const c = same.some(d => code(d) === 3 || /clean|edited|radio/i.test(d.title_version || '')) || xInCatalog(t, a) ? 'y' : same.some(d => !isX(d) && code(d) === 0) ? 'm' : 'n';
+  const c = same.some(d => code(d) === 3 || /clean|edited|radio/i.test(d.title_version || '')) ? 'y' : same.some(d => !isX(d) && code(d) === 0) ? 'm' : 'n';
   return { x: 1, c };
 }
 /* The Vault checks every song by itself while it's open: bingo lists first, then music trivia, then the rest of the catalog.
@@ -4578,20 +4602,22 @@ async function xMusicSongs(){   // read once a visit
   }
   return (xTrivia = out);
 }
+// still needs the online check: nothing known yet, or explicit with no clean copy and no word on whether one exists
+const xUnknown = (t, a) => { if (xStored(t, a)) return false; const e = xOf(t, a); return !e || (e.x === 1 && !xOwn(t, a)); };
 async function xSweep(){
   const songs = [];
   for (const l of B.lists.values()) if (!l.themed && !l.archived) songs.push(...l.songs);
   songs.push(...await xMusicSongs());
-  songs.push(...B.catSongs.map(x => ({ t: String(x.t || '').replace(X_CLEAN_TAG, ' ').trim(), a: x.a, m: x.m })));
+  songs.push(...B.catSongs);
   const seen = new Set(), todo = [];
-  for (const g of songs){ const t = String(g.t || '').trim(), a = String(g.a || g.m || '').trim(); if (!t) continue; const k = xKey(t, a); if (seen.has(k) || xOf(t, a)) continue; seen.add(k); todo.push({ t, a, k }); }
+  for (const g of songs){ const t = String(g.t || '').trim(), a = String(g.a || g.m || '').trim(); if (!t) continue; const k = xKey(t, a); if (seen.has(k) || !xUnknown(t, a)) continue; seen.add(k); todo.push({ t, a, k }); }
   if (!todo.length) return;
   let next = 0, done = 0, failed = 0, pending = new Map();
   const flush = async () => { if (!pending.size) return; const p = pending; pending = new Map(); await saveExplicit(p); };
   const worker = async () => {
     while (next < todo.length && failed < 6){
       const g = todo[next++];
-      if (xOf(g.t, g.a)){ done++; continue; }
+      if (!xUnknown(g.t, g.a)){ done++; continue; }
       const r = await xLookup(g.t, g.a);
       done++;
       if (r === null) failed++;
@@ -4611,7 +4637,7 @@ function openExplicit(t, a){
   form.innerHTML = `<p style="margin:0 0 1rem"><b>${esc(t)}</b>${a ? ' — ' + esc(a) : ''}</p>
     <label class="fld">Lyrics<select id="xX">${opts([['', 'Not Checked'], ['0', 'Not Explicit'], ['1', 'Explicit']], e && e.x >= 0 ? String(e.x) : '')}</select></label>
     <label class="fld">Clean Version<select id="xC">${opts([['', 'Not Checked'], ['y', 'Yes'], ['m', 'Needs A Listen'], ['n', 'No Clean Version']], e ? e.c || '' : '')}</select></label>
-    <label class="fld">Do We Own A Clean Version<select id="xO">${opts([['', 'Go By The Catalog' + (xInCatalog(t, a) ? ' (Yes)' : ' (No)')], ['y', 'Yes'], ['n', 'No']], (e && e.o) || '')}</select></label>`;
+    <label class="fld">Do We Own A Clean Version<select id="xO">${opts([['', 'Go By The Catalog' + (xCopies(t, a) && xOwn(t, a) ? ' (Yes)' : ' (No)')], ['y', 'Yes'], ['n', 'No']], (e && e.o) || '')}</select></label>`;
   openModal({ title: 'Explicit Lyrics', body: form, actions: [
     { label: 'Check Online', onClick: async btn => {
         btn.disabled = true; btn.textContent = 'Checking…';
@@ -5090,7 +5116,7 @@ function setMode(m){
   $('#picShell').classList.toggle('hidden', m !== 'pictures');
   $('#evShell').classList.toggle('hidden', m !== 'events');
   $$('.modeSw button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
-  $('#navSub').textContent = (m === 'bingo' ? 'Bingo song lists' : m === 'pictures' ? 'Picture question library' : m === 'events' ? 'Rounds for each event' : 'Trivia question bank') + ' · build Dec 30 #18';
+  $('#navSub').textContent = (m === 'bingo' ? 'Bingo song lists' : m === 'pictures' ? 'Picture question library' : m === 'events' ? 'Rounds for each event' : 'Trivia question bank') + ' · build Dec 30 #19';
   $('#notesBtn').classList.toggle('hidden', m !== 'trivia');
   document.title = 'The Vault · Belladonna';
   if (m === 'bingo') renderBingoAll();
