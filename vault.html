@@ -243,6 +243,17 @@ tr.flash td{background:rgba(201,168,76,.28)!important;transition:background 1s}
 #grid td .thumb[data-v='']{opacity:.3}
 td.num,th.num{position:sticky;left:0;z-index:2;width:86px;min-width:86px;text-align:right;color:var(--text3);padding:9px 8px 0 4px!important;font-size:12px;background:var(--surface)!important;white-space:nowrap}
 th.num{z-index:6}
+/* explicit marks */
+.xTag{font:700 10px var(--font);letter-spacing:.02em;white-space:nowrap;border-radius:5px;padding:2px 6px;border:1px solid var(--border2);background:transparent;color:var(--text3);cursor:pointer;flex:0 0 auto}
+.xTag.off{opacity:.45}
+.xTag.ok{opacity:.75}
+.xTag.own{border-color:#3f9d5a;color:#3f9d5a}
+.xTag.y{border-color:#d99a2b;color:#d99a2b}
+.xTag.m{border-color:#d99a2b;background:#d99a2b;color:#000}
+.xTag.n{border-color:#c0392b;background:#c0392b;color:#fff}
+.xTag.inQ{position:absolute;right:4px;bottom:3px}
+.xCell{display:flex;align-items:center;gap:6px}
+.xCell input{flex:1;min-width:0}
 td.stickyQ,th.stickyQ{position:sticky;left:206px;z-index:2;box-shadow:2px 0 0 var(--border2)}
 th.stickyQ{z-index:6}
 tbody{counter-reset:r}
@@ -578,7 +589,7 @@ textarea::placeholder{color:#8a8a8a !important}
             </div>
             <div class="hdActions">
               <button class="btn ghost" id="playBtn" title="Saved sets of rules that pull questions from the library — with a preview of how many questions match">Playable games</button>
-              <button class="btn primary" id="addBtn">+ Add question</button>
+              <button class="btn ghost hidden" id="qCheckX">Check Explicit</button><button class="btn primary" id="addBtn">+ Add question</button>
               <button class="btn ghost" id="catMenuBtn">More ⋯</button>
             </div>
           </div>
@@ -666,10 +677,11 @@ textarea::placeholder{color:#8a8a8a !important}
           <div id="bInfo" class="hidden"></div>
           <div class="hdRow tools">
             <input id="bQ" placeholder="Search songs…" autocomplete="off" style="width:200px;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius);padding:9px 13px;color:var(--text);font:14px var(--font);outline:none">
-            <div class="chips seg" id="bFilter"><button class="pill on" data-f="all">All</button><button class="pill" data-f="have">In catalog</button><button class="pill" data-f="missing">Missing</button><button class="pill" data-f="tosearch" title="Not in your catalog and not searched for yet">To search</button><button class="pill" data-f="searched" title="Not in your catalog but already searched for on BPM Supreme">Searched</button></div>
+            <div class="chips seg" id="bFilter"><button class="pill on" data-f="all">All</button><button class="pill" data-f="have">In catalog</button><button class="pill" data-f="missing">Missing</button><button class="pill" data-f="tosearch" title="Not in your catalog and not searched for yet">To search</button><button class="pill" data-f="searched" title="Not in your catalog but already searched for on BPM Supreme">Searched</button><button class="pill" data-f="explicit">Explicit</button><button class="pill" data-f="needclean" title="Explicit, a clean version is out there, and we don’t own it">Need Clean</button></div>
               <button class="btn ghost hidden" id="bNewSongs" title="Songs that were new in your catalog imports \u2014 stays until you clear it">New songs</button>
             <span class="grow"></span>
               <button class="btn ghost hidden" id="bExportMissing">Export CSV</button>
+              <button class="btn ghost" id="bCheckX">Check Explicit</button>
               <button class="btn ghost" id="bUndo" title="Nothing to undo" disabled style="opacity:.45">↶ Undo</button>
             <details class="vm "><summary class="btn ghost">Organize ▾</summary><div class="vm-list">
               <button class="btn ghost" id="bSort" title="Fill in empty categories, subcategories and tags on the songs — you review first">Sort for me</button>
@@ -1298,6 +1310,7 @@ function renderHead(){
     if (cur && !names.includes(cur)) names.push(cur);
     ss.innerHTML = `<option value="">No sub-section</option>` + names.map(n => `<option value="${esc(n)}" ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('') + `<option value="__new">＋ New sub-section…</option>`; }
   $('#catArchTag').classList.toggle('hidden', !c.archived);
+  $('#qCheckX').classList.toggle('hidden', !(B.canBingo && /music/i.test(c.type || '')));
   { const ql = $('#qListBtn'); if (ql) ql.textContent = /music/i.test(c.type || '') ? 'Song list' : 'Question list'; }
   updateCount();
 }
@@ -2400,7 +2413,7 @@ function buildRow(r){
   if (r.data.archived) tr.classList.add('arch');
   let h = '<td class="num"><button class="rowx rowedit" data-act="rowedit" tabindex="-1" title="Open this question as a form (edit every column)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="5.4" r="2.6"/><path d="M2.8 14c.5-2.9 2.6-4.4 5.2-4.4s4.7 1.5 5.2 4.4"/></svg></button><button class="rowx" data-act="rowdelete" tabindex="-1" title="Delete this question">\u2715</button><span class="dot"></span><span class="n"></span></td><td class="fb">' + fbHTML(r) + '</td>';
   { const vc = visibleCols(), ax = mcAnchor(vc);
-    for (const c of vc){ h += `<td class="c-${c.type}${c.key === 'question' ? ' stickyQ' : ''}">${cellHTML(c, rowVal(r, c))}</td>`; if (c.key === ax) h += mcCells(r); } }
+    for (const c of vc){ h += `<td class="c-${c.type}${c.key === 'question' ? ' stickyQ' : ''}">${cellHTML(c, rowVal(r, c))}${c.key === 'question' && B.canBingo && isMusicCat() ? xChip(String(rowVal(r, c) || ''), String(r.data.answer || '')).replace('class="xTag ', 'class="xTag inQ ') : ''}</td>`; if (c.key === ax) h += mcCells(r); } }
   h += r.data.archived
     ? '<td class="act"><button class="ico" data-act="restore" tabindex="-1" title="Restore">↺</button><button class="ico del" data-act="delete" tabindex="-1" title="Delete forever">🗑</button></td>'
     : '<td class="act"><button class="ico" data-act="archive" tabindex="-1" title="Archive this question">✕</button></td>';
@@ -4441,6 +4454,167 @@ async function mirrorToPlayer(){
   if (PUB.again){ PUB.again = false; mirrorToPlayer(); }
 }
 
+/* ═══════════════════════════════════════════════════════════
+   EXPLICIT SONGS — one mark per song, shared by every Bingo list, the catalog and music trivia.
+   Saved in bingoConfig/explicit_0..7 as "songKey<TAB>x<TAB>clean<TAB>h": x = 1 explicit, 0 not; clean = y / m (check it) / n;
+   h = set by hand, which the online check never overwrites. The online check uses Deezer's public song search.
+   ═══════════════════════════════════════════════════════════ */
+const X_BUCKETS = 8;
+const xBucket = k => { let h = 0; for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0; return h % X_BUCKETS; };
+const xKey = (t, a) => looseKey(t, a);
+function xOf(t, a){
+  if (!B.ex || !t) return null;
+  return B.ex.get(xKey(t, a)) || artParts(a).map(p => B.ex.get(xKey(t, p))).find(Boolean) || null;
+}
+const X_CLEAN_TAG = /[\(\[][^\)\]]*\b(clean|radio edit|radio version|radio mix|edited|amended|censored)\b[^\)\]]*[\)\]]|\s[-–]\s[^\(\)\[\]]*\b(clean|radio edit|radio version)\b[^\(\)\[\]]*$/gi;
+function xInCatalog(t, a){   // is there a copy labelled Clean or Radio Edit in the imported catalog?
+  if (B.xCatFor !== B.catSongs){
+    B.xCatFor = B.catSongs; B.xCat = new Set();
+    for (const x of B.catSongs){
+      const bare = String(x.t || '').replace(X_CLEAN_TAG, ' ');
+      if (bare === String(x.t || '')) continue;
+      B.xCat.add(xKey(bare, x.a)); for (const p of artParts(x.a)) B.xCat.add(xKey(bare, p));
+    }
+  }
+  return !!B.xCat && (B.xCat.has(xKey(t, a)) || artParts(a).some(p => B.xCat.has(xKey(t, p))));
+}
+// do we own a clean copy? What was set by hand wins; otherwise the catalog decides.
+function xOwn(t, a){ const e = xOf(t, a); return e && e.o === 'y' ? true : e && e.o === 'n' ? false : xInCatalog(t, a); }
+const xNeed = (t, a) => { const e = xOf(t, a); return !!(e && e.x && (e.c === 'y' || e.c === 'm') && !xOwn(t, a)); };
+function xLabel(t, a){
+  const e = xOf(t, a);
+  if (!e) return ['E?', 'off', 'Not checked yet'];
+  if (!e.x) return ['OK', 'ok', 'Not explicit'];
+  if (xOwn(t, a)) return ['E · Own Clean', 'own', 'Explicit. We own a clean version.'];
+  if (e.c === 'y') return ['E · Need Clean', 'y', 'Explicit. A clean version exists, and it isn’t in the catalog.'];
+  if (e.c === 'm') return ['E · Check', 'm', 'Explicit. We don’t own a clean copy. A version not marked explicit is listed, so listen before you use it.'];
+  if (e.c === 'n') return ['E · No Clean', 'n', 'Explicit. No clean version found, and none in the catalog.'];
+  return ['E', 'n', 'Explicit. No clean copy in the catalog.'];
+}
+function xChip(t, a){
+  if (!t) return '';
+  const [txt, cls, tip] = xLabel(t, a);
+  return `<button type="button" class="xTag ${cls}" data-xt="${esc(t)}" data-xa="${esc(a || '')}" title="${esc(tip)}" tabindex="-1">${txt}</button>`;
+}
+function xRefresh(){
+  document.querySelectorAll('.xTag').forEach(el => { const [txt, cls, tip] = xLabel(el.dataset.xt, el.dataset.xa); el.className = 'xTag ' + (el.classList.contains('inQ') ? 'inQ ' : '') + cls; el.textContent = txt; el.title = tip; });
+}
+async function saveExplicit(changes){   // Map songKey -> {x, c, h} (or null to clear)
+  if (!B.exLoaded){ toast('Songs are still loading. Try again in a moment.'); return false; }
+  const hit = new Set();
+  for (const [k, v] of changes){ if (v) B.ex.set(k, v); else B.ex.delete(k); hit.add(xBucket(k)); }
+  const lines = new Map([...hit].map(n => [n, []]));
+  for (const [k, e] of B.ex){ const n = xBucket(k); if (lines.has(n)) lines.get(n).push([k, e.x, e.c || '', e.h ? 'h' : '', e.o || ''].join('\t')); }
+  const b = writeBatch(db);
+  hit.forEach(n => b.set(doc(db, 'bingoConfig', 'explicit_' + n), { txt: lines.get(n).join('\n'), updatedAtMs: Date.now() }));
+  await b.commit();
+  xRefresh();
+  return true;
+}
+// Deezer is asked from inside a sealed frame, so its reply can't touch anything in the Vault.
+let xFrame = null, xSeq = 0; const xWait = new Map();
+window.addEventListener('message', e => {
+  if (!xFrame || e.source !== xFrame.contentWindow || !e.data || !xWait.has(e.data.id)) return;
+  const done = xWait.get(e.data.id); xWait.delete(e.data.id); done(e.data.res);
+});
+function xReady(){
+  if (xFrame) return xFrame.loaded;
+  xFrame = document.createElement('iframe'); xFrame.setAttribute('sandbox', 'allow-scripts'); xFrame.style.display = 'none';
+  xFrame.loaded = new Promise(r => { xFrame.onload = r; });
+  xFrame.srcdoc = '<script>onmessage=function(e){var id=e.data.id,n="cb"+id,s=document.createElement("script");function done(res){parent.postMessage({id:id,res:res},"*");delete window[n];s.remove()}window[n]=done;s.onerror=function(){done(null)};s.src="https://api.deezer.com/search?limit=50&output=jsonp&callback="+n+"&q="+encodeURIComponent(e.data.q);document.body.appendChild(s)}<\/script><body></body>';
+  document.body.appendChild(xFrame);
+  return xFrame.loaded;
+}
+async function xSearch(q){
+  await xReady();
+  return new Promise(res => {
+    const id = ++xSeq, t = setTimeout(() => { xWait.delete(id); res(null); }, 12000);
+    xWait.set(id, v => { clearTimeout(t); res(v); });
+    xFrame.contentWindow.postMessage({ id, q }, '*');
+  });
+}
+/* Returns {x, c} for a song, false when it isn't in Deezer's catalog, or null when the search itself failed. */
+async function xLookup(t, a){
+  const main = artParts(a)[0] || normSong(a), title = normLoose(t);
+  let r = null;
+  for (let i = 0; i < 3; i++){
+    r = await xSearch((normLoose(t) + ' ' + main).trim());
+    if (r && !r.error) break;
+    r = null; await new Promise(z => setTimeout(z, 5000));   // over the speed limit, or a dropped connection
+  }
+  if (!r) return null;
+  const other = /karaoke|instrumental|tribute|made popular|originally performed|cover|live|remix|sped up|slowed/i;
+  const names = [normSong(a), ...artParts(a)].filter(Boolean);
+  const same = (r.data || []).filter(d => {
+    const version = String(d.title_version || '');
+    if (other.test(version) && !other.test(t)) return false;
+    const who = normSong((d.artist && d.artist.name) || '');
+    return normLoose(d.title_short || d.title) === title && (!names.length || names.some(n => who === n || who.includes(n) || n.includes(who)));
+  });
+  if (!same.length) return false;
+  const code = d => Number(d.explicit_content_lyrics);
+  const isX = d => d.explicit_lyrics === true || code(d) === 1 || code(d) === 4;
+  if (!same.some(isX)) return { x: 0, c: '' };
+  const c = same.some(d => code(d) === 3 || /clean|edited|radio/i.test(d.title_version || '')) || xInCatalog(t, a) ? 'y' : same.some(d => !isX(d) && code(d) === 0) ? 'm' : 'n';
+  return { x: 1, c };
+}
+let xRun = null;   // the running list check
+async function xCheckMany(songs, btn){
+  if (xRun){ xRun.stop = true; return; }
+  if (!B.exLoaded){ toast('Songs are still loading. Try again in a moment.'); return; }
+  const seen = new Set(), todo = [];
+  for (const s of songs){ if (!s.t) continue; const a = s.a || s.m || '', k = xKey(s.t, a); if (seen.has(k) || xOf(s.t, a)) continue; seen.add(k); todo.push({ t: s.t, a, k }); }
+  if (!todo.length){ toast('Every song here has already been checked.'); return; }
+  const run1 = xRun = { stop: false }, label = btn.textContent;
+  let done = 0, found = 0, explicit = 0, missed = 0, failed = 0, pending = new Map();
+  const flush = async () => { if (!pending.size) return; const p = pending; pending = new Map(); await saveExplicit(p); };
+  try {
+    for (const s of todo){
+      if (run1.stop || failed >= 3) break;
+      btn.textContent = `Checking ${done + 1} / ${todo.length} · Stop`;
+      const r = await xLookup(s.t, s.a);
+      done++;
+      if (r === null) failed++; else { failed = 0; if (r === false) missed++; else { found++; if (r.x) explicit++; if (!B.ex.has(s.k)) pending.set(s.k, { ...r, h: false }); } }
+      if (pending.size >= 10) await flush();
+      await new Promise(z => setTimeout(z, 350));
+    }
+    await flush();
+    toast(failed >= 3 ? 'The song search isn’t answering. Try again in a few minutes.' : `${found} checked, ${explicit} explicit${missed ? ', ' + missed + ' not found' : ''}`);
+  } catch (e){ console.error(e); toast('Couldn’t save the check: ' + (e && e.message || e)); }
+  finally { xRun = null; btn.textContent = label; if (B.mode === 'bingo') renderBingoAll(); }
+}
+function openExplicit(t, a){
+  const e = xOf(t, a), form = document.createElement('div');
+  const opts = (list, v) => list.map(o => `<option value="${o[0]}" ${o[0] === v ? 'selected' : ''}>${o[1]}</option>`).join('');
+  form.innerHTML = `<p style="margin:0 0 1rem"><b>${esc(t)}</b>${a ? ' — ' + esc(a) : ''}</p>
+    <label class="fld">Lyrics<select id="xX">${opts([['', 'Not Checked'], ['0', 'Not Explicit'], ['1', 'Explicit']], e ? String(e.x) : '')}</select></label>
+    <label class="fld">Clean Version<select id="xC">${opts([['', 'Not Checked'], ['y', 'Yes'], ['m', 'Needs A Listen'], ['n', 'No Clean Version']], e ? e.c || '' : '')}</select></label>
+    <label class="fld">Do We Own A Clean Version<select id="xO">${opts([['', 'Go By The Catalog' + (xInCatalog(t, a) ? ' (Yes)' : ' (No)')], ['y', 'Yes'], ['n', 'No']], (e && e.o) || '')}</select></label>`;
+  openModal({ title: 'Explicit Lyrics', body: form, actions: [
+    { label: 'Check Online', onClick: async btn => {
+        btn.disabled = true; btn.textContent = 'Checking…';
+        const r = await xLookup(t, a);
+        btn.disabled = false; btn.textContent = 'Check Online';
+        if (!r){ toast(r === false ? 'That song wasn’t found online. You can set it by hand.' : 'The song search isn’t answering. Try again in a few minutes.'); return; }
+        form.querySelector('#xX').value = String(r.x); form.querySelector('#xC').value = r.c;
+      } },
+    { label: 'Save', primary: true, onClick: async () => {
+        const x = form.querySelector('#xX').value;
+        const o = form.querySelector('#xO').value;
+        if (x === '' && o){ toast('Choose Explicit or Not Explicit first.'); return; }
+        const v = x === '' ? null : { x: Number(x), c: x === '1' ? (o === 'y' ? 'y' : form.querySelector('#xC').value) : '', o, h: true };
+        await run(async () => { if (await saveExplicit(new Map([[xKey(t, a), v]]))){ closeModal(); if (B.mode === 'bingo') renderBingoAll(); } });
+      } }
+  ] });
+}
+document.addEventListener('click', e => {
+  const tag = e.target.closest('.xTag'); if (!tag) return;
+  e.preventDefault(); e.stopPropagation();
+  const tr = tag.closest('#grid tr');   // music trivia: read the song and artist as they are now
+  if (tr){ const q = tr.querySelector('[data-key="question"]'), an = tr.querySelector('[data-key="answer"]'); if (q && q.value.trim()){ tag.dataset.xt = q.value.trim(); tag.dataset.xa = an ? an.value.trim() : ''; } }
+  openExplicit(tag.dataset.xt, tag.dataset.xa);
+}, true);
+
 function startBingo(){
   if (B.listening) return;
   B.listening = true;
@@ -4456,7 +4630,7 @@ function startBingo(){
     $('#bList').innerHTML = `<p class="hint" style="padding:12px">Can't read the bingo lists yet.<br>${/permission/i.test(err.message) ? 'Publish the updated Firestore rules, then refresh.' : esc(err.message)}</p>`;
   }));
   B.unsubs.push(onSnapshot(collection(db, 'bingoConfig'), snap => {
-    B.tax = null; B.years = new Map(); B.catChunks = new Map(); B.owned = new Set(); B.removed = new Set(); B.searched = new Set(); B.catMode = 'exact'; B.catCount = 0; B.catUpdated = null; B.newTxt = '';
+    B.tax = null; B.ex = new Map(); B.years = new Map(); B.catChunks = new Map(); B.owned = new Set(); B.removed = new Set(); B.searched = new Set(); B.catMode = 'exact'; B.catCount = 0; B.catUpdated = null; B.newTxt = '';
     const songChunks = [];
     for (const d of snap.docs){
       const v = d.data();
@@ -4465,6 +4639,7 @@ function startBingo(){
       else if (d.id === 'catalogNew'){ B.newTxt = v.txt || ''; }
       else if (d.id === 'catalogMeta'){ B.catMode = v.mode === 'title' ? 'title' : 'exact'; B.catCount = v.count || 0; B.catUpdated = v.updatedAtMs || null; }
       else if (d.id.startsWith('years_')){ for (const ln of String(v.txt || '').split('\n')){ if (!ln) continue; const f = ln.split('\t'), y = validYear(f[1]); if (f[0] && y) B.years.set(f[0], { y, m: f[2] === 'm' }); } }
+      else if (d.id.startsWith('explicit_')){ for (const ln of String(v.txt || '').split('\n')){ const f = ln.split('\t'); if (f[0] && (f[1] === '0' || f[1] === '1')) B.ex.set(f[0], { x: Number(f[1]), c: f[2] || '', h: f[3] === 'h', o: f[4] || '' }); } }
       else if (d.id.startsWith('full_')) B.catChunks.set(d.id, v.s || '');       // older imports: keys only
       else if (d.id.startsWith('songs_')){ B.catChunks.set(d.id, ''); songChunks.push([Number(d.id.slice(6)), v.txt || '']); }
     }
@@ -4479,6 +4654,8 @@ function startBingo(){
     B.catLoose = new Set(); B.bpmLoose = new Set();
     for (const x of B.catSongs){ const ks = looseKeysOf(x); ks.forEach(k => B.catLoose.add(k)); if (x.bpm) ks.forEach(k => B.bpmLoose.add(k)); }
     if (!snap.metadata.fromCache) B.catReady = true;
+    B.exLoaded = true;
+    xRefresh();
     syncStars();
     if (B.mode === 'bingo') renderBingoAll();
     try { mcRefresh(); } catch (e) {}
@@ -4886,7 +5063,7 @@ function setMode(m){
   $('#picShell').classList.toggle('hidden', m !== 'pictures');
   $('#evShell').classList.toggle('hidden', m !== 'events');
   $$('.modeSw button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
-  $('#navSub').textContent = (m === 'bingo' ? 'Bingo song lists' : m === 'pictures' ? 'Picture question library' : m === 'events' ? 'Rounds for each event' : 'Trivia question bank') + ' · build Dec 30 #16';
+  $('#navSub').textContent = (m === 'bingo' ? 'Bingo song lists' : m === 'pictures' ? 'Picture question library' : m === 'events' ? 'Rounds for each event' : 'Trivia question bank') + ' · build Dec 30 #17';
   $('#notesBtn').classList.toggle('hidden', m !== 'trivia');
   document.title = 'The Vault · Belladonna';
   if (m === 'bingo') renderBingoAll();
@@ -5108,6 +5285,7 @@ function renderBingoAll(){
   { const sw = $('#bShowWrap'), sc = $('#bShowPlayer'); if (sw){ sw.classList.toggle('hidden', special); if (sc && !special) sc.checked = !l || l.showOnPlayer !== false; } }
   if (!special) $('#bExtras').textContent = 'Extras' + ((l.extras || []).length ? ' (' + l.extras.length + ')' : '');
   $('#bExportMissing').classList.toggle('hidden', !special);
+  $('#bCheckX').classList.toggle('hidden', !!TH);
   if (TH){ ['bTags','bSort','bTax','bExtras','bEditText','bNewSongs'].forEach(id => { const b = document.getElementById(id); if (b) b.classList.add('hidden'); }); $('#bShowWrap').classList.add('hidden'); }
   else { ['bTags','bSort','bTax'].forEach(id => { const b = document.getElementById(id); if (b) b.classList.remove('hidden'); }); }
   { const nb = $('#bNewSongs'), n = newSongLines().length; nb.classList.toggle('hidden', !isCat); nb.textContent = 'New songs' + (n ? ' (' + n.toLocaleString() + ')' : ''); }
@@ -5144,6 +5322,8 @@ function renderBingoAll(){
   if (!special && B.filter === 'missing') shown = shown.filter(r => !isOwned(r));
   if (!isCat && B.filter === 'tosearch') shown = shown.filter(r => !isOwned(r) && !B.searched.has(r._k));
   if (!isCat && B.filter === 'searched') shown = shown.filter(r => !isOwned(r) && B.searched.has(r._k));
+  if (!isCat && B.filter === 'explicit') shown = shown.filter(r => { const e = xOf(r.t, r.a || r.m); return !!(e && e.x); });
+  if (!isCat && B.filter === 'needclean') shown = shown.filter(r => xNeed(r.t, r.a || r.m));
   if (qq) shown = shown.filter(r => (r.t + ' ' + r.a + ' ' + (r.m || '') + ' ' + (r.c || '') + ' ' + (r.sc || '') + ' ' + (r.g || []).join(' ') + ' ' + (r.w || '') + ' ' + (yrOf(r) || '') + ' ' + decadeOf(yrOf(r))).toLowerCase().includes(qq));
   const total = shown.length, capped = special && total > B.limit;
   if (capped) shown = shown.slice(0, B.limit);
@@ -5164,14 +5344,14 @@ function renderBingoAll(){
     const bp = own ? `<td class="ck" style="color:var(--text3)">\u2014${bpmIc}</td>` : `<td class="ck"><input type="checkbox" data-s="${r._k}" ${B.searched.has(r._k) ? 'checked' : ''} title="${B.searched.has(r._k) ? 'Already searched for on BPM Supreme \u2014 untick to undo' : 'Tick once you\u2019ve searched for this on BPM Supreme \u2014 it ticks on every list'}">${bpmIc}</td>`;
     if (special){
       const n = r.lists.length;
-      return `<tr class="${own ? 'have' : ''}"><td class="n">${r.idx + 1}</td>${isCat ? '' : ck}${isMissing ? bp : ''}<td class="txt">${esc(r.t)}</td><td class="txt art artcell">${esc(r.a)}${artIcons(r.a)}</td>${yrCell(r)}<td class="txt">${esc(r.m || '')}</td>` +
+      return `<tr class="${own ? 'have' : ''}"><td class="n">${r.idx + 1}</td>${isCat ? '' : ck}${isMissing ? bp : ''}<td class="txt">${xChip(r.t, r.a || r.m)} ${esc(r.t)}</td><td class="txt art artcell">${esc(r.a)}${artIcons(r.a)}</td>${yrCell(r)}<td class="txt">${esc(r.m || '')}</td>` +
         `<td class="on" style="width:90px"><b style="color:var(--gold2)">${n}</b> of ${nLists}</td>` +
         (isMissing ? `<td class="on" style="width:90px">${Math.max(0, nLists - n)}</td>` : '') +
         `<td class="l">${n ? esc(r.lists.join(' · ')) : '<span style="opacity:.6">not on any list</span>'}</td></tr>`;
     }
     const also = r.lists.length;
     return `<tr class="${own ? 'have' : ''}" data-i="${r.idx}"><td class="n">${r.idx + 1}</td>${ck}${bp}` +
-      `<td><input type="text" data-f="t" value="${esc(r.t)}" spellcheck="false" autocomplete="off"></td>` +
+      `<td><div class="xCell">${xChip(r.t, r.a || r.m)}<input type="text" data-f="t" value="${esc(r.t)}" spellcheck="false" autocomplete="off"></div></td>` +
       `<td class="artcell"><input type="text" data-f="a" value="${esc(r.a)}" spellcheck="false" autocomplete="off">${artIcons(r.a)}</td>${yrCell(r)}` +
       `<td class="on" style="white-space:nowrap" title="${also ? esc('Also on:\n' + r.lists.join('\n')) : 'Not on any other list'}">${also ? `<b style="color:var(--gold2);font-size:1.05em">${also}</b> other list${also === 1 ? '' : 's'}` : '<span style="opacity:.5">none</span>'}</td>` +
       `<td><input type="text" data-f="m" value="${esc(r.m || '')}" placeholder="—" spellcheck="false" autocomplete="off"></td>` +
@@ -5211,6 +5391,7 @@ function setupBingoCols(){
 $('#bSort').addEventListener('click', () => openSorter('bingo'));
 $('#bTags').addEventListener('click', () => openTags(TGC.bingo));
 $('#bTax').addEventListener('click', () => openTax(TXC.bingo));
+$('#qCheckX').addEventListener('click', e => xCheckMany([...S.rows.values()].filter(r => !r.data.archived).map(r => ({ t: String(r.data.question || '').trim(), a: String(r.data.answer || '').trim() })), e.currentTarget));
 $('#bGrid thead').addEventListener('mousedown', e => {
   const h = e.target.closest('.rz'); if (!h) return;
   e.preventDefault(); e.stopPropagation();
@@ -5241,6 +5422,11 @@ function hoverFull(e){
 }
 $('#bGrid').addEventListener('mouseover', hoverFull);
 $('#grid').addEventListener('mouseover', hoverFull);
+$('#grid').addEventListener('change', e => {   // keep a row's explicit mark on the song now typed in it
+  const tr = e.target.closest('tr'), tag = tr && tr.querySelector('.xTag'); if (!tag) return;
+  const q = tr.querySelector('[data-key="question"]'), an = tr.querySelector('[data-key="answer"]');
+  tag.dataset.xt = q ? q.value.trim() : ''; tag.dataset.xa = an ? an.value.trim() : ''; xRefresh();
+});
 
 /* ── collapsible sidebar (both Trivia and Bingo) ── */
 $$('.shell').forEach(sh => {
@@ -5669,9 +5855,11 @@ $('#bNewSongs').addEventListener('click', () => {
 
 /* ── More ⋯ ── */
 function exportBingoCSV(rows, name){
-  const csv = ['Song,Artist,Year,Decade,In catalog', ...rows.map(r => [csvEscape(r.t), csvEscape(r.a), yrOf(r) || '', decadeOf(yrOf(r)), isOwned(r) ? 'Yes' : 'No'].join(','))].join('\r\n');
+  const xCols = r => { const e = xOf(r.t, r.a || r.m); return [e ? (e.x ? 'Yes' : 'No') : '', e && e.x ? ({ y: 'Yes', m: 'Needs A Listen', n: 'No' })[e.c] || '' : '', e && e.x ? (xOwn(r.t, r.a || r.m) ? 'Yes' : 'No') : '']; };
+  const csv = ['Song,Artist,Year,Decade,In catalog,Explicit,Clean Version Exists,We Own Clean', ...rows.map(r => [csvEscape(r.t), csvEscape(r.a), yrOf(r) || '', decadeOf(yrOf(r)), isOwned(r) ? 'Yes' : 'No', ...xCols(r)].join(','))].join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name.replace(/[^\w\- ]+/g, '') + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+$('#bCheckX').addEventListener('click', e => xCheckMany(currentRows(), e.currentTarget));
 $('#bExportMissing').addEventListener('click', () => B.curId === CATALOG ? exportBingoCSV(catalogRows(), 'My catalog') : exportBingoCSV(missingSongs(), 'Songs I am missing'));
 
 /* ── Link bingo lists to categories in the Bingo index (bingo/landing/categories) ──
