@@ -495,6 +495,15 @@ textarea::placeholder{color:#8a8a8a !important}
   .top .vm-list{position:fixed;left:10px;right:10px;top:auto;bottom:10px;max-height:70vh;overflow:auto}
 }
 </style>
+<style id="bInfoCss">
+#bInfo{display:flex;flex-direction:column;gap:8px;max-height:30vh;overflow:auto;margin:2px 0 4px}
+#bInfo.hidden{display:none}
+.bInfoRow{display:grid;grid-template-columns:2fr 1fr;gap:10px}
+.bInfoRow label{display:flex;flex-direction:column;gap:3px;min-width:0;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--text3)}
+.bInfoRow textarea,#cgDesc{width:100%;box-sizing:border-box;resize:vertical;min-height:52px;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius);padding:8px 12px;color:var(--text);font:14px/1.45 var(--font);letter-spacing:0;text-transform:none;outline:none}
+.bInfoRow textarea:focus,#cgDesc:focus{border-color:var(--gold-glow2)}
+@media (max-width:700px){.bInfoRow{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
 
@@ -650,6 +659,7 @@ textarea::placeholder{color:#8a8a8a !important}
               <label class="btn ghost" id="bShowWrap" title="When ticked, this list appears as a playlist in the Bingo Media Player" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="bShowPlayer" style="accent-color:var(--gold,#c9a84c)"> Show on Bingo Media Player</label>
               <button class="btn ghost" id="bIndexLink" title="Link this list to a category in the Bingo index — or create one">Bingo index</button>
           </div>
+          <div id="bInfo" class="hidden"></div>
           <div class="hdRow tools">
             <input id="bQ" placeholder="Search songs…" autocomplete="off" style="width:200px;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius);padding:9px 13px;color:var(--text);font:14px var(--font);outline:none">
             <div class="chips seg" id="bFilter"><button class="pill on" data-f="all">All</button><button class="pill" data-f="have">In catalog</button><button class="pill" data-f="missing">Missing</button><button class="pill" data-f="tosearch" title="Not in your catalog and not searched for yet">To search</button><button class="pill" data-f="searched" title="Not in your catalog but already searched for on BPM Supreme">Searched</button></div>
@@ -4791,11 +4801,13 @@ function editClassic(id){
   const body = document.createElement('div');
   body.innerHTML = `<label class="fld">Name<input type="text" id="cgName" value="${esc(c.title || '')}" autocomplete="off"></label>
     <label class="fld">Numbers<select id="cgRange">${opt('75', 'Standard (1–75)', c.classicRange === 50 ? '50' : '75')}${opt('50', 'Quick round (1–50)', c.classicRange === 50 ? '50' : '75')}</select></label>
-    <label class="fld">Winning pattern<select id="cgPat">${opt('line', 'Any line', pat)}${opt('corners', 'Four corners', pat)}${opt('x', 'X', pat)}${opt('frame', 'Picture frame', pat)}${opt('blackout', 'Blackout', pat)}</select></label>`;
+    <label class="fld">Winning pattern<select id="cgPat">${opt('line', 'Any line', pat)}${opt('corners', 'Four corners', pat)}${opt('x', 'X', pat)}${opt('frame', 'Picture frame', pat)}${opt('blackout', 'Blackout', pat)}</select></label>
+    <label class="fld">Description<textarea id="cgDesc" rows="3" spellcheck="true">${esc(catDescOf(c))}</textarea></label>
+    <label class="fld">Tags<input type="text" id="cgTags" value="${esc(catTagsOf(c))}" autocomplete="off"></label>`;
   openModal({ title: 'Classic Bingo — ' + (c.title || ''), body, actions: [{ label: 'Cancel', onClick: closeModal }, { label: 'Save', primary: true, onClick: async () => {
     const title = $('#cgName').value.trim(); if (!title) return;
     try {
-      await rupdate(rref(rtdb, 'bingo/landing/categories/' + id), { title, classicRange: $('#cgRange').value === '50' ? 50 : 75, classicPattern: $('#cgPat').value });
+      await rupdate(rref(rtdb, 'bingo/landing/categories/' + id), { title, classicRange: $('#cgRange').value === '50' ? 50 : 75, classicPattern: $('#cgPat').value, ...catTextUpdate($('#cgDesc').value, $('#cgTags').value) });
       closeModal(); toast('Saved'); await loadIndexCats();
     } catch (e){ console.error(e); toast('Not saved: ' + e.message); }
   } }] });
@@ -4930,7 +4942,7 @@ function renderBingoAll(){
   const TH = !!(l && l.themed && !special);
   ['bTags','bSort','bTax','bExtras','bEditText'].forEach(id => { const b = document.getElementById(id); if (b && TH) b.classList.add('hidden'); });
   $('#bIndexLink').classList.toggle('hidden', special); $('#bMore').classList.toggle('hidden', special); $('#bEditText').classList.toggle('hidden', special); $('#bExtras').classList.toggle('hidden', special);
-  if (!special) updateIndexBtn();
+  if (!special) updateIndexBtn(); else renderBInfo();
   { const sw = $('#bShowWrap'), sc = $('#bShowPlayer'); if (sw){ sw.classList.toggle('hidden', special); if (sc && !special) sc.checked = !l || l.showOnPlayer !== false; } }
   if (!special) $('#bExtras').textContent = 'Extras' + ((l.extras || []).length ? ' (' + l.extras.length + ')' : '');
   $('#bExportMissing').classList.toggle('hidden', !special);
@@ -5533,13 +5545,41 @@ async function loadIndexCats(){
     const v = (await rget(rref(rtdb, 'bingo/landing/categories'))).val() || {};
     IDX.cats = new Map(Object.entries(v).map(([id, c]) => [id, { id, ...c }]));
     IDX.loaded = true; IDX.err = null;
+    if (!IDX.live){ IDX.live = true; ronValue(rref(rtdb, 'bingo/landing/categories'), snap => {
+      IDX.cats = new Map(Object.entries(snap.val() || {}).map(([id, c]) => [id, { id, ...c }]));
+      if (B.curId && B.lists.has(B.curId)) updateIndexBtn();
+    }, e => console.warn('Bingo index watch', e)); }
   } catch (e){ IDX.err = e; console.warn('Could not read the Bingo index', e); }
   if (B.curId && B.lists.has(B.curId)) updateIndexBtn();
   renderBingoSide();
 }
 const linkedCatsOf = listId => [...IDX.cats.values()].filter(c => c.vaultListId === listId);
+/* Description + tags: one copy, on the Bingo index category. The Bingo index and Planner read the same fields. */
+const catDescOf = c => String((c && ((c.venueMenu && c.venueMenu.description) || c.description)) || '');
+const catTagsOf = c => (c && Array.isArray(c.genres) ? c.genres : []).join(', ');
+const catTextUpdate = (desc, tagText) => { const tags = String(tagText || '').split(',').map(x => x.trim()).filter(Boolean);
+  return { 'venueMenu/description': String(desc || '').trim() || null, description: null, genres: tags.length ? tags : null, genre: tags[0] || null, tags: null }; };
+function renderBInfo(){
+  const box = $('#bInfo'); if (!box) return;
+  const l = B.lists.get(B.curId), lk = l ? linkedCatsOf(l.id) : [];
+  const sig = lk.map(c => [c.id, c.title, catDescOf(c), catTagsOf(c)].join('\u0001')).join('\u0002');
+  if (box.contains(document.activeElement) || box.dataset.sig === sig) return;
+  box.dataset.sig = sig; box.classList.toggle('hidden', !lk.length);
+  box.innerHTML = lk.map(c => `<div class="bInfoRow" data-cat="${esc(c.id)}">
+    <label>${lk.length > 1 ? esc(c.title) + ' — ' : ''}Description<textarea data-k="desc" rows="2" spellcheck="true">${esc(catDescOf(c))}</textarea></label>
+    <label>Tags<textarea data-k="tags" rows="2" spellcheck="false">${esc(catTagsOf(c))}</textarea></label></div>`).join('');
+}
+$('#bInfo').addEventListener('change', async e => {
+  const row = e.target.closest('.bInfoRow'); if (!row) return;
+  try {
+    rtdb = rtdb || getDatabase(app);
+    await rupdate(rref(rtdb, 'bingo/landing/categories/' + row.dataset.cat), catTextUpdate(row.querySelector('[data-k="desc"]').value, row.querySelector('[data-k="tags"]').value));
+    toast('Saved');
+  } catch (err){ console.error(err); toast('Not saved: ' + (err && err.message || err)); }
+});
 function updateIndexBtn(){
   const btn = $('#bIndexLink'); if (!btn) return;
+  renderBInfo();
   const l = B.lists.get(B.curId); if (!l){ btn.textContent = 'Bingo index'; return; }
   const lk = linkedCatsOf(l.id);
   btn.textContent = lk.length ? '🔗 ' + (lk[0].title || 'Linked') + (lk.length > 1 ? ' +' + (lk.length - 1) : '') : (IDX.loaded ? 'Link to Bingo index' : 'Bingo index');

@@ -1219,7 +1219,7 @@ function computeThemes(mode, raw){
       ...c,
       name: c.name || c.title || '',
       tier: c.plannerTier || (mode==='bingo' ? 'music-bingo' : null),
-      tags: normalizeVmTags(c.tags),
+      tags: normalizeVmTags(mode==='bingo' ? (c.genres || c.tags) : c.tags),
       pairsWith: c.pairsWith || [],
       timesUsed: usage.timesUsed || c.timesUsed || 0,
       lastUsedDate: usage.lastUsedDate || c.lastUsedDate || null,
@@ -1729,7 +1729,7 @@ function libRecord(source, id, c){
     images: (()=>{ const im=c.images||{}, vm=c.venueMenu||{}; return { p45: im.p45 || c.miniGameImage || vm.miniGameImage || '', l54: im.l54 || c.l54Image || '', square: im.square || c.squareImage || '' }; })(),
     tier,
     typeLabel: source==='vm' ? (c.type||'') : '',
-    tags: normalizeVmTags(c.tags),
+    tags: normalizeVmTags(source==='bingo' ? (c.genres || c.tags) : c.tags),
     pairsWith: Array.isArray(c.pairsWith) ? c.pairsWith : [],
     karaokeSongs: Array.isArray(c.karaokeSongs) ? c.karaokeSongs : [],
     timesUsed: usage.timesUsed || c.timesUsed || 0,
@@ -4574,7 +4574,12 @@ function saveTheme(){
     }
   } else if(source==='bingo'){
     rtdbUpdates[bPath+'/'+themeId+'/title'] = name;
-    rtdbUpdates[bPath+'/'+themeId+'/tags'] = commonFields.tags;
+    // Bingo tags are the Bingo index's genre tags, so the Vault and Bingo index show the same list
+    { const tg = (commonFields.tags||[]).map(x=>String(x).trim()).filter(Boolean);
+      rtdbUpdates[bPath+'/'+themeId+'/genres'] = tg.length ? tg : null;
+      rtdbUpdates[bPath+'/'+themeId+'/genre'] = tg[0] || null;
+      rtdbUpdates[bPath+'/'+themeId+'/tags'] = null; }
+    rtdbUpdates[bPath+'/'+themeId+'/description'] = null;
     rtdbUpdates[bPath+'/'+themeId+'/plannerTier'] = commonFields.plannerTier;
     rtdbUpdates[bPath+'/'+themeId+'/pairsWith'] = commonFields.pairsWith;
     rtdbUpdates[bPath+'/'+themeId+'/plannerUsage'] = commonFields.plannerUsage;
