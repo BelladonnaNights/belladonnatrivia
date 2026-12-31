@@ -941,7 +941,10 @@ body.hb-open{overflow:hidden}
         <div class="section-title">CATEGORY LIBRARY</div>
         <div class="section-sub">Drag any category into a round slot →</div>
       </div>
-      <button class="add-btn" onclick="openModal()" id="add-cat-btn" style="display:none">+ New Category</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        <button class="add-btn" onclick="openDownload()" id="dl-cat-btn" style="display:none">Download Categories</button>
+        <button class="add-btn" onclick="openModal()" id="add-cat-btn" style="display:none">+ New Category</button>
+      </div>
     </div>
 
     <div style="position:relative;margin-bottom:10px">
@@ -1244,6 +1247,24 @@ body.hb-open{overflow:hidden}
 </div>
 
 <!-- PASSWORD MODAL -->
+<div class="overlay" id="dl-overlay">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header"><div class="modal-title">DOWNLOAD CATEGORIES</div><button class="modal-close" onclick="closeDownload()" aria-label="Close">✕</button></div>
+    <div class="modal-body">
+      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px"><input type="checkbox" id="dl-desc" style="width:18px;height:18px;accent-color:var(--gold)"> Include Descriptions</label>
+      <div class="field"><label class="field-label" for="dl-qs">Questions And Answers</label>
+        <select class="field-input" id="dl-qs" onchange="downloadQsChanged()"><option value="">No Questions</option><option value="all">All Categories</option><option value="pick">Choose Categories</option></select></div>
+      <div id="dl-pick" hidden>
+        <div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" class="btn btn-ghost" onclick="downloadCheckAll(true)">Select All</button><button type="button" class="btn btn-ghost" onclick="downloadCheckAll(false)">Clear</button></div>
+        <div class="field"><label class="field-label" for="dl-find">Search</label><input class="field-input" type="text" id="dl-find" oninput="downloadFind()"></div>
+        <div id="dl-list" style="max-height:34vh;overflow:auto;margin-top:8px"></div>
+        <div id="dl-count" style="margin-top:8px;font-size:12px;opacity:.7"></div>
+      </div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeDownload()">Cancel</button><button class="btn btn-primary" id="dl-go" onclick="downloadCategories()">Download</button></div>
+  </div>
+</div>
+
 <div class="overlay" id="pw-modal-overlay">
   <div class="modal" style="max-width:360px">
     <div class="modal-header">
@@ -1609,6 +1630,7 @@ function enterAdminMode() {
   adminMode = true;
   setTimeout(()=>{ try{ renderCategorySyncBanner(); }catch(e){} }, 300);
   document.getElementById('add-cat-btn').style.display = 'block';
+  document.getElementById('dl-cat-btn').style.display = 'block';
   document.getElementById('admin-gear-btn').style.display = 'none';
   document.getElementById('admin-pw-btn').style.display = 'block';
   document.getElementById('admin-settings-btn').style.display = 'block';
@@ -1619,6 +1641,7 @@ function enterAdminMode() {
 function exitAdminMode() {
   adminMode = false;
   document.getElementById('add-cat-btn').style.display = 'none';
+  document.getElementById('dl-cat-btn').style.display = 'none';
   document.getElementById('admin-gear-btn').style.display = 'block';
   document.getElementById('admin-pw-btn').style.display = 'none';
   document.getElementById('admin-settings-btn').style.display = 'none';
@@ -2330,6 +2353,88 @@ function aboutLine(cat){
 }
 
 // Music categories always carry the Music Trivia pill, even if it was never typed into their tags
+/* ── Download Categories (CSV), the same way the Bingo index does it ── */
+let dlPicked = {};
+const downloadList = () => categories.filter(c => isTriviaish(c) && !hiddenFromTrivia(c)).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+function openDownload() {
+  dlPicked = {};
+  document.getElementById('dl-qs').value = ''; document.getElementById('dl-find').value = ''; document.getElementById('dl-desc').checked = false;
+  downloadQsChanged();
+  document.getElementById('dl-overlay').classList.add('show');
+}
+function closeDownload() { document.getElementById('dl-overlay').classList.remove('show'); }
+function downloadQsChanged() {
+  const pick = document.getElementById('dl-qs').value === 'pick';
+  document.getElementById('dl-pick').hidden = !pick;
+  if (!pick) return;
+  const box = document.getElementById('dl-list'); box.textContent = '';
+  downloadList().forEach(c => {
+    const row = document.createElement('label'); row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:5px 0;cursor:pointer;font-size:14px';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = c.id; cb.checked = !!dlPicked[c.id]; cb.style.accentColor = 'var(--gold)';
+    cb.onchange = () => { dlPicked[c.id] = cb.checked; downloadCount(); };
+    const t = document.createElement('span'); t.textContent = (c.name || 'Untitled') + (c.altName ? ' (' + c.altName + ')' : '');
+    row.appendChild(cb); row.appendChild(t); box.appendChild(row);
+  });
+  downloadFind(); downloadCount();
+}
+function downloadFind() {
+  const q = document.getElementById('dl-find').value.trim().toLowerCase();
+  document.querySelectorAll('#dl-list > label').forEach(r => { r.style.display = r.textContent.toLowerCase().includes(q) ? 'flex' : 'none'; });
+}
+function downloadCheckAll(on) {
+  document.querySelectorAll('#dl-list > label').forEach(r => {
+    if (r.style.display === 'none') return;
+    const cb = r.querySelector('input'); cb.checked = on; dlPicked[cb.value] = on;
+  });
+  downloadCount();
+}
+function downloadCount() { document.getElementById('dl-count').textContent = Object.values(dlPicked).filter(Boolean).length + ' Selected'; }
+// a category's questions live on its Vault sheet: the linked one, or else the sheet with the same name
+function downloadVaultId(c) {
+  if (c.vaultCatId) return c.vaultCatId;
+  const v = vaultCats.find(x => vaultNormName(x.name) === vaultNormName(c.name));
+  return v ? v.id : '';
+}
+async function downloadQuestions(ids) {
+  const coll = dbFs.collection('triviaQuestions'), docs = [];
+  if (!ids) (await coll.get()).forEach(d => docs.push(d.data()));
+  else for (const id of ids) (await coll.where('categoryId', '==', id).get()).forEach(d => docs.push(d.data()));
+  const by = new Map();
+  docs.filter(q => !q.archived && String(q.question || '').trim()).sort((a, b) => (a.order || 0) - (b.order || 0)).forEach(q => {
+    if (!by.has(q.categoryId)) by.set(q.categoryId, []);
+    by.get(q.categoryId).push([q.question, q.answer]);
+  });
+  return by;
+}
+async function downloadCategories() {
+  const desc = document.getElementById('dl-desc').checked, mode = document.getElementById('dl-qs').value;
+  const list = downloadList();
+  if (!list.length) { toast('Categories are still loading', true); return; }
+  const chosen = c => mode === 'all' || !!dlPicked[c.id];
+  if (mode === 'pick' && !list.some(chosen)) { toast('Choose at least one category', true); return; }
+  const btn = document.getElementById('dl-go'); btn.disabled = true; btn.textContent = 'Preparing…';
+  try {
+    const qs = mode ? await downloadQuestions(mode === 'pick' ? [...new Set(list.filter(chosen).map(downloadVaultId).filter(Boolean))] : null) : new Map();
+    const cell = v => { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+    const rows = [['Category', 'Secondary Name', 'Tags'].concat(desc ? ['Description'] : [], mode ? ['Question', 'Answer'] : [])];
+    list.forEach(c => {
+      const base = [c.name || '', c.altName || '', catTags(c).join(', ')].concat(desc ? [String((c.venueMenu && c.venueMenu.description) || '')] : []);
+      if (!mode) { rows.push(base); return; }
+      const mine = chosen(c) ? (qs.get(downloadVaultId(c)) || []) : [];
+      if (!mine.length) rows.push(base.concat(['', '']));
+      else mine.forEach(p => rows.push(base.concat(p)));
+    });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'Trivia Categories' + (mode ? ' And Questions' : '') + (desc ? ' With Descriptions' : '') + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    closeDownload();
+  } catch (e) {
+    console.error(e); toast('Couldn’t download: ' + (e && e.message || e), true);
+  } finally { btn.disabled = false; btn.textContent = 'Download'; }
+}
+
 function catTags(c) {
   const t = parseTags(c && c.genre);
   if(c && c.type === 'music' && !t.some(x => x.toLowerCase() === 'music trivia')) t.push('Music Trivia');
