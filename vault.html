@@ -5344,7 +5344,7 @@ function songsFromCSV(text, order){
 function openBingoImport(addTo){
   const l = addTo ? B.lists.get(addTo) : null;
   const body = document.createElement('div'); body.className = 'bImp';
-  body.innerHTML = (l ? '' : `<label class="fld">List name<input type="text" id="biName" placeholder="e.g. 90s Pop, Halloween Bingo…" autocomplete="off"></label><label class="fld">List type<select id="biKind"><option value="songs">Songs (Music Bingo)</option><option value="themed">Wildcard (words, phrases, emojis or pictures)</option></select></label>`) +
+  body.innerHTML = (l ? '' : `<label class="fld">List name<input type="text" id="biName" placeholder="e.g. 90s Pop, Halloween Bingo…" autocomplete="off"></label><label class="fld">List type<select id="biKind"><option value="songs">Songs (Music Bingo)</option><option value="themed">Wildcard (words, phrases, emojis or pictures)</option></select></label><label class="fld">Description<textarea id="biDesc" rows="3" spellcheck="true" style="min-height:0"></textarea></label><label class="fld">Tags<input type="text" id="biTags" autocomplete="off"></label>`) +
     `<div class="two"><label class="fld">Each line looks like<select id="biOrder"><option value="song">Song – Artist</option><option value="full">Song – Artist – Movie / Show (e.g. Hakuna Matata – Disney – The Lion King)</option><option value="artist">Artist – Song</option><option value="movie">Movie – Song – Category (e.g. Aladdin – A Whole New World – Disney)</option><option value="show">Song – Movie / Show (e.g. I’ll Be There for You – Friends)</option></select></label>
      <label class="fld">…or choose a CSV / text file<input type="file" id="biFile" accept=".csv,.txt,.tsv,text/*"></label></div>
      <label class="fld" style="margin-bottom:.4rem">Paste your songs — one per line (numbering at the start of a line is ignored)<textarea id="biText" placeholder="Don't Stop Believin' - Journey\nBohemian Rhapsody - Queen"></textarea></label>
@@ -5380,12 +5380,14 @@ function openBingoImport(addTo){
       const name = $('#biName').value.trim(); if (!name){ toast('Give the list a name.'); $('#biName').focus(); return; }
       if ([...B.lists.values()].some(x => normName(x.name) === normName(name))){ toast('Another bingo list already has that name.'); return; }
       btn.disabled = true;
+      const desc = $('#biDesc').value.trim(), tagText = $('#biTags').value.trim(), themed = isThemed();
       const order = Math.max(0, ...[...B.lists.values()].map(x => Number(x.order) || 0)) + 1;
       const id = doc(collection(db, 'bingoLists')).id;
       await run(() => setDoc(bListRef(id), { name, songs: cleanSongs(uniq), order, archived: false, showOnPlayer: !isThemed(), ...(isThemed() ? { themed: true } : {}), createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
       pushUndo('Created list \u201c' + name + '\u201d', async () => { await run(() => deleteDoc(bListRef(id))); if (B.curId === id){ B.curId = null; LS.set('bLast', null); } renderBingoAll(); });
       closeModal(); selectBingo(id);
       toast('Created “' + name + '” with ' + uniq.length + ' songs.');
+      if (desc || tagText) await saveNewListText({ id, name, themed, songs: cleanSongs(uniq) }, desc, tagText);
     }
   };
   openModal({ title: l ? 'Import songs into ' + l.name : 'New bingo list', body, wide: false, actions: [{ label: 'Cancel', onClick: closeModal }, { label: l ? 'Add songs' : 'Create list', primary: true, onClick: go }] });
@@ -5559,6 +5561,25 @@ const catDescOf = c => String((c && ((c.venueMenu && c.venueMenu.description) ||
 const catTagsOf = c => (c && Array.isArray(c.genres) ? c.genres : []).join(', ');
 const catTextUpdate = (desc, tagText) => { const tags = String(tagText || '').split(',').map(x => x.trim()).filter(Boolean);
   return { 'venueMenu/description': String(desc || '').trim() || null, description: null, genres: tags.length ? tags : null, genre: tags[0] || null, tags: null }; };
+// A new list's description and tags live on its Bingo index category, so link the matching one or create it.
+async function saveNewListText(l, desc, tagText){
+  try {
+    await loadIndexCats(); if (!IDX.loaded) throw IDX.err || new Error('Bingo index unavailable');
+    const norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const same = [...IDX.cats.values()].find(c => norm(c.title) === norm(l.name));
+    const text = catTextUpdate(desc, tagText);
+    if (same){
+      if (same.classicBingo || !!same.themedBingo !== !!l.themed || (same.vaultListId && same.vaultListId !== l.id && B.lists.has(same.vaultListId))){ toast('The Bingo index already has a different “' + same.title + '” category, so the description and tags were not saved.'); return; }
+      await rupdate(rref(rtdb, 'bingo/landing/categories/' + same.id), { ...text, vaultListId: l.id, songs: listText(l, same.songFormat) });
+    } else {
+      const id = 'cat_' + Date.now();
+      const order = Math.max(-1, ...[...IDX.cats.values()].map(c => Number(c.order) || 0)) + 1;
+      const tags = text.genres || [];
+      await rset(rref(rtdb, 'bingo/landing/categories/' + id), { id, title: l.name, genres: tags, genre: tags[0] || '', image: '', squareImage: '', songs: listText(l), spotifyUrl: '', spotifyQrUrl: '', status: 'live', order, classicBingo: false, themedBingo: !!l.themed, unified: true, venueMenu: { show: false, description: String(desc || '').trim(), bannerUrl: '' }, vaultListId: l.id });
+    }
+    await loadIndexCats(); updateIndexBtn();
+  } catch (e){ console.error(e); toast('The list was created, but the description and tags were not saved: ' + (e && e.message || e)); }
+}
 function renderBInfo(){
   const box = $('#bInfo'); if (!box) return;
   const l = B.lists.get(B.curId), lk = l ? linkedCatsOf(l.id) : [];
