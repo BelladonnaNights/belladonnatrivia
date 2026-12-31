@@ -4482,6 +4482,11 @@ function startBingo(){
     if (B.mode === 'bingo') renderBingoAll();
     try { mcRefresh(); } catch (e) {}
   }, () => {}));
+  // The saved copy loads first, and an unchanged catalog sends no second update above. This one hears when the server has confirmed it, so the stars can be saved.
+  B.unsubs.push(onSnapshot(collection(db, 'bingoConfig'), { includeMetadataChanges: true }, snap => {
+    if (snap.metadata.fromCache || B.catReady) return;
+    B.catReady = true; syncStars();
+  }, () => {}));
 }
 
 /* ── mode switch ── */
