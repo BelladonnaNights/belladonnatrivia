@@ -536,6 +536,7 @@ textarea::placeholder{color:#8a8a8a !important}
     <div class="nav-right">
       <button class="btn ghost sm" id="notesBtn" title="Host notes waiting for review">★ Notes to review<span class="nb zero" id="notesBadge">0</span></button>
       <span class="sync"><span class="sync-dot" id="syncDot"></span><span class="sync-label" id="syncLabel">connecting…</span></span>
+      <button class="btn ghost sm" id="dlCatBtn">⬇ Download Categories</button>
       <details class="vm vm-acct"><summary class="btn ghost sm">Account ▾</summary><div class="vm-list">
         <span class="sync-label" id="userLabel"></span>
         <a class="btn ghost sm" id="csvMakerBtn" href="https://belladonnanights.github.io/belladonna-tools/trivia-CSV-tool.html" target="_blank" rel="noopener">CSV Maker</a>
@@ -4489,6 +4490,124 @@ function startBingo(){
   }, () => {}));
 }
 
+/* ── Download Categories (CSV): the same two downloads as the Bingo index and the Trivia admin ── */
+const DL_TYPES = [['classic', 'Classic Bingo'], ['music', 'Music Bingo'], ['themed', 'Wildcard Bingo']];
+const dlName = (kind, c) => String((kind === 'bingo' ? c.title : c.name) || '');
+async function dlCategories(kind){
+  rtdb = rtdb || getDatabase(app);
+  const v = (await rget(rref(rtdb, kind === 'bingo' ? 'bingo/landing/categories' : 'trivia/categories'))).val() || {};
+  const all = Object.entries(v).map(([id, c]) => ({ ...c, id }));
+  const byName = (a, b) => dlName(kind, a).localeCompare(dlName(kind, b));
+  if (kind === 'bingo') return DL_TYPES.flatMap(([type, label]) => all.filter(c => c.unified === true && (c.themedBingo ? 'themed' : c.classicBingo ? 'classic' : 'music') === type).sort(byName).map(c => ({ ...c, dlType: label })));
+  // trivia: karaoke lists and theme nights have no questions of their own
+  return all.filter(c => (!c.type || c.type === 'trivia' || c.type === 'music') && c.plannerTier !== 'karaoke' && c.plannerTier !== 'theme-night').sort(byName);
+}
+const dlTags = (kind, c) => {
+  if (kind === 'bingo') return (Array.isArray(c.genres) && c.genres.length ? c.genres : c.genre ? [c.genre] : []).join(', ');
+  const t = String(c.genre || '').split(',').map(x => x.trim()).filter(Boolean);
+  if (c.type === 'music' && !t.some(x => x.toLowerCase() === 'music trivia')) t.push('Music Trivia');
+  return t.join(', ');
+};
+// a category's playlist as [song, artist or show] pairs; the host-only notes after "||" are left out
+function dlSongs(c){
+  const l = c.vaultListId && B.lists.get(c.vaultListId);
+  return String(l ? listText(l, c.songFormat) : (c.songs || '')).split('\n').map(line => {
+    line = line.split('||')[0].trim();
+    if (!line) return null;
+    if (c.themedBingo){ const p = line.split(' | '); return [(p[0] || p[1] || '').trim(), '']; }
+    const i = line.lastIndexOf(' \u2013 ');
+    return i === -1 ? [line, ''] : [line.slice(0, i), line.slice(i + 3)];
+  }).filter(Boolean);
+}
+// the Vault sheet holding a trivia category's questions: the linked one, or else the one with the same name
+function dlSheet(c){
+  if (c.vaultCatId) return c.vaultCatId;
+  const v = [...S.cats.values()].find(x => !x.archived && normName(x.name) === normName(c.name));
+  return v ? v.id : '';
+}
+async function dlQuestions(ids){
+  const docs = [];
+  if (!ids) (await getDocs(qColl())).forEach(d => docs.push(d.data()));
+  else for (const id of ids) (await getDocs(query(qColl(), where('categoryId', '==', id)))).forEach(d => docs.push(d.data()));
+  const by = new Map();
+  docs.filter(q => !q.archived && String(q.question || '').trim()).sort((a, b) => (a.order || 0) - (b.order || 0)).forEach(q => {
+    if (!by.has(q.categoryId)) by.set(q.categoryId, []);
+    by.get(q.categoryId).push([q.question, q.answer]);
+  });
+  return by;
+}
+function openDownload(){
+  const form = document.createElement('div');
+  const kinds = (B.canBingo ? [['trivia', 'Trivia'], ['bingo', 'Bingo']] : [['trivia', 'Trivia']]);
+  form.innerHTML = `<label class="fld">Categories<select id="dlKind">${kinds.map(k => `<option value="${k[0]}" ${B.mode === k[0] ? 'selected' : ''}>${k[1]}</option>`).join('')}</select></label>
+    <label class="chk" style="display:flex;gap:10px;align-items:center;margin-bottom:1rem;cursor:pointer"><input type="checkbox" id="dlDesc"> Include Descriptions</label>
+    <label class="fld"><span id="dlWhat"></span><select id="dlMode"></select></label>
+    <div id="dlPick" class="hidden">
+      <div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" class="btn ghost sm" id="dlAll">Select All</button><button type="button" class="btn ghost sm" id="dlNone">Clear</button></div>
+      <label class="fld">Search<input type="text" id="dlFind"></label>
+      <div id="dlList" style="max-height:34vh;overflow:auto"></div>
+      <div id="dlCount" style="margin-top:8px;font-size:12px;opacity:.7"></div>
+    </div>`;
+  const el = id => form.querySelector('#' + id);
+  let picked = new Set(), list = [], loading = 0;
+  const count = () => { el('dlCount').textContent = picked.size + ' Selected'; };
+  const find = () => { const q = el('dlFind').value.trim().toLowerCase(); [...el('dlList').children].forEach(r => { r.style.display = r.textContent.toLowerCase().includes(q) ? 'flex' : 'none'; }); };
+  const rows = () => {
+    el('dlPick').classList.toggle('hidden', el('dlMode').value !== 'pick');
+    const box = el('dlList'), kind = el('dlKind').value; box.textContent = '';
+    list.forEach(c => {
+      if (kind === 'bingo' && !dlSongs(c).length) return;
+      const row = document.createElement('label'); row.className = 'chk'; row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:5px 0;cursor:pointer;font-size:14px';
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = c.id; cb.checked = picked.has(c.id);
+      cb.onchange = () => { cb.checked ? picked.add(c.id) : picked.delete(c.id); count(); };
+      const t = document.createElement('span'); t.textContent = dlName(kind, c) + (kind === 'trivia' && c.altName ? ' (' + c.altName + ')' : '');
+      row.append(cb, t); box.appendChild(row);
+    });
+    find(); count();
+  };
+  const load = async () => {
+    const kind = el('dlKind').value, mine = ++loading, bingo = kind === 'bingo';
+    el('dlWhat').textContent = bingo ? 'Song Playlists' : 'Questions And Answers';
+    el('dlMode').innerHTML = (bingo ? [['', 'No Songs'], ['all', 'All Playlists'], ['pick', 'Choose Playlists']] : [['', 'No Questions'], ['all', 'All Categories'], ['pick', 'Choose Categories']]).map(o => `<option value="${o[0]}">${o[1]}</option>`).join('');
+    picked = new Set(); list = []; el('dlFind').value = ''; rows();
+    await run(async () => { const got = await dlCategories(kind); if (mine === loading){ list = got; rows(); } });
+  };
+  const go = async btn => {
+    const kind = el('dlKind').value, desc = el('dlDesc').checked, mode = el('dlMode').value, bingo = kind === 'bingo';
+    if (!list.length || (bingo && mode && !B.loaded)){ toast('Categories are still loading'); return; }
+    const chosen = c => mode === 'all' || picked.has(c.id);
+    if (mode === 'pick' && !list.some(chosen)){ toast('Choose at least one'); return; }
+    btn.disabled = true; btn.textContent = 'Preparing…';
+    await run(async () => {
+      const qs = !bingo && mode ? await dlQuestions(mode === 'pick' ? [...new Set(list.filter(chosen).map(dlSheet).filter(Boolean))] : null) : null;
+      const cell = x => { x = String(x == null ? '' : x); if (/^[=+\-@]/.test(x)) x = "'" + x; return '"' + x.replace(/"/g, '""') + '"'; };
+      const out = [['Category', bingo ? 'Bingo Type' : 'Secondary Name', 'Tags'].concat(desc ? ['Description'] : [], mode ? (bingo ? ['Song', 'Artist Or Show'] : ['Question', 'Answer']) : [])];
+      list.forEach(c => {
+        const base = [dlName(kind, c), bingo ? c.dlType : (c.altName || ''), dlTags(kind, c)].concat(desc ? [catDescOf(c)] : []);
+        if (!mode){ out.push(base); return; }
+        const mine = !chosen(c) ? [] : bingo ? dlSongs(c) : (qs.get(dlSheet(c)) || []);
+        if (!mine.length) out.push(base.concat(['', ''])); else mine.forEach(p => out.push(base.concat(p)));
+      });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + out.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+      a.download = (bingo ? 'Bingo' : 'Trivia') + ' Categories' + (mode ? (bingo ? ' And Songs' : ' And Questions') : '') + (desc ? ' With Descriptions' : '') + '.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      closeModal();
+    });
+    btn.disabled = false; btn.textContent = 'Download';
+  };
+  openModal({ title: 'Download Categories', body: form, actions: [{ label: 'Cancel', onClick: () => closeModal() }, { label: 'Download', primary: true, onClick: go }] });
+  el('dlKind').onchange = load;
+  el('dlMode').onchange = rows;
+  el('dlFind').oninput = find;
+  const all = on => { [...el('dlList').children].forEach(r => { if (r.style.display === 'none') return; const cb = r.querySelector('input'); cb.checked = on; on ? picked.add(cb.value) : picked.delete(cb.value); }); count(); };
+  el('dlAll').onclick = () => all(true);
+  el('dlNone').onclick = () => all(false);
+  load();
+}
+$('#dlCatBtn').addEventListener('click', openDownload);
+
 /* ── mode switch ── */
 /* ═══════════════════════════════════════════════════════════
    PICTURES MODE — picture question library (type-in answers)
@@ -4767,7 +4886,7 @@ function setMode(m){
   $('#picShell').classList.toggle('hidden', m !== 'pictures');
   $('#evShell').classList.toggle('hidden', m !== 'events');
   $$('.modeSw button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
-  $('#navSub').textContent = (m === 'bingo' ? 'Bingo song lists' : m === 'pictures' ? 'Picture question library' : m === 'events' ? 'Rounds for each event' : 'Trivia question bank') + ' · build Dec 30 #15';
+  $('#navSub').textContent = (m === 'bingo' ? 'Bingo song lists' : m === 'pictures' ? 'Picture question library' : m === 'events' ? 'Rounds for each event' : 'Trivia question bank') + ' · build Dec 30 #16';
   $('#notesBtn').classList.toggle('hidden', m !== 'trivia');
   document.title = 'The Vault · Belladonna';
   if (m === 'bingo') renderBingoAll();
