@@ -10,6 +10,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+<script src="content-tags.js?v=1"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -962,6 +963,8 @@ body.hb-open{overflow:hidden}
       </div>
     </div>
 
+    <div id="ct-hide" style="margin-bottom:10px"></div>
+
     <div class="cat-grid" id="cat-grid">
       <div class="empty-library">
         <div class="empty-icon">✦</div>
@@ -1579,6 +1582,8 @@ body.hb-open{overflow:hidden}
         <div style="flex:1;min-width:160px"><div class="field-label">Rating</div>
           <select class="field-input" id="f-rating"><option value="">Not Rated</option><option value="family">Family Friendly</option><option value="explicit">Explicit</option></select></div>
       </div>
+
+      <div class="field" style="margin-top:1.25rem"><div class="field-label">Content</div><div id="f-content"></div></div>
 
       <div class="field" style="margin-top:1.25rem">
         <div class="field-label">Notes (optional)</div>
@@ -2227,7 +2232,7 @@ function renderLibrary() {
   const grid = document.getElementById('cat-grid');
   const searchVal = (document.getElementById('search-input')?.value||'').toLowerCase().trim();
 
-  let filtered = categories.filter(c => !hiddenFromTrivia(c) && !famBlocked(selectedVenueId, c.id));
+  let filtered = categories.filter(c => !hiddenFromTrivia(c) && !famBlocked(selectedVenueId, c.id) && !CT.blocked(c));
 
   // Filter by tags (show categories that match ANY selected tag)
   if(activeGenres.size > 0) {
@@ -2819,6 +2824,7 @@ function openModal(id) {
   document.getElementById('f-vm-description').value = (cat && cat.venueMenu && cat.venueMenu.description) || '';
   document.getElementById('f-section').value = (cat && cat.section) || '';
   document.getElementById('f-rating').value = (cat && cat.rating) || '';
+  document.getElementById('f-content').innerHTML = CT.boxes(cat && cat.content ? Object.values(cat.content) : []);
   fillVaultSelect(cat?.vaultCatId || '');
   { const vs = document.getElementById('f-vault'); if(vs){ vs.dataset.touched=''; vs.onchange = () => { vs.dataset.touched='1'; updateVaultLinkHint(); }; } }
   updateVaultLinkHint();
@@ -2968,6 +2974,7 @@ async function saveCategory() {
   if(vaultOptOutUpdate !== undefined) data.vaultOptOut = vaultOptOutUpdate;
   data.section = document.getElementById('f-section').value || null;
   data.rating = document.getElementById('f-rating').value || null;
+  data.content = CT.read(document.getElementById('f-content'));
   const descVal = (document.getElementById('f-vm-description').value||'').trim();
 
   try {
@@ -4934,6 +4941,7 @@ document.addEventListener('keydown', e => {
   if(window.ResizeObserver){ const n = document.querySelector('nav.nav'); if(n) new ResizeObserver(setNavH).observe(n); }
   setNavH();
 })();
+CT.bar(document.getElementById('ct-hide'), renderLibrary);
 </script>
 <style>@media screen and (max-width:700px){.layout{grid-template-columns:minmax(0,1fr)!important}.library{border-right:none}.library,.lineup{padding:1.25rem!important;min-width:0}}</style>
 <style id="bn-fit-css">

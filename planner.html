@@ -9,6 +9,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+<script src="content-tags.js?v=1"></script>
 <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
 <style>
 input[type=checkbox],input[type=radio]{accent-color:var(--gold,#d4af37)}
@@ -566,6 +567,7 @@ a{color:inherit}
       </div>
       <div class="filter-bar" id="tier-filter-bar"></div>
       <div class="filter-bar" id="tag-filter-bar"></div>
+      <div id="ct-hide" style="margin-bottom:10px"></div>
 
       <div class="filter-bar" id="theme-bulk-bar" style="display:none">
         <span id="theme-select-count" style="font-size:12px;color:var(--gold2)"></span>
@@ -883,6 +885,8 @@ a{color:inherit}
 <select class="form-select" id="t-section"><option value="">Automatic</option><option value="evergreen">Evergreen</option><option value="themed">Themed</option><option value="holiday">Holiday</option></select>
 <label class="form-label">Rating</label>
 <select class="form-select" id="t-rating"><option value="">Not Rated</option><option value="family">Family Friendly</option><option value="explicit">Explicit</option></select>
+<label class="form-label">Content</label>
+<div id="t-content" style="margin-bottom:12px"></div>
     </div>
     <div id="t-banner-wrap">
       <label class="form-label">Banner image URL <span style="opacity:.6;font-weight:normal">(shown on the Venue Menu and anywhere else this category appears)</span></label>
@@ -1742,6 +1746,8 @@ function libRecord(source, id, c){
     key: source+':'+id, source, id,
     name: c.name || c.title || '',
     altName: c.altName || '',
+    rating: c.rating || '',
+    content: c.content ? Object.values(c.content) : [],
     description: (c.venueMenu && c.venueMenu.description) || c.description || '',
     bannerUrl: source==='vm' ? (['bannerData','image'].map(k=>c[k]).find(u=>typeof u==='string' && /^https?:/i.test(u)) || '') : ((c.venueMenu && c.venueMenu.bannerUrl) || (typeof c.bgImage==='string' && /^https?:/i.test(c.bgImage) ? c.bgImage : '') || c.bannerUrl || ''),
     images: (()=>{ const im=c.images||{}, vm=c.venueMenu||{}; return { p45: im.p45 || c.miniGameImage || vm.miniGameImage || '', l54: im.l54 || c.l54Image || '', square: im.square || c.squareImage || '' }; })(),
@@ -4286,6 +4292,7 @@ function renderThemes(){
   const q = (document.getElementById('theme-search')?.value||'').toLowerCase();
   let list = list0;
   if(q) list = list.filter(([id,t])=>nameOrAltHas(t,q));
+  if(CT.hidden.size) list = list.filter(([id,t])=>!CT.blocked(t));
   if(activeTagFilters.size) list = list.filter(([id,t])=>safeTags(t).some(tag=>activeTagFilters.has((tag||'').toLowerCase())));
   if(activeTierFilters.size) list = list.filter(([id,t])=>activeTierFilters.has(normTier(t.tier) || (t.typeLabel ? '__other' : '')));
   list = sortEntries(list, themeSort, ([id,t])=>themeSort.key==='timesUsed' ? (t.timesUsed||0) : t[themeSort.key]);
@@ -4431,6 +4438,7 @@ function openHistoryModal(key){
 // editingThemeSource is 'trivia' | 'bingo' | 'vm'.
 let editingThemeKey = null, editingThemeSource = 'trivia';
 let editingThemeId = null, editingThemeTags = [], editingThemePairs = [];
+CT.bar(document.getElementById('ct-hide'), () => renderThemes());
 function openThemeModal(key){
   const t = key ? getLibRecord(key) : null;
   if(key && !t) return toast('That category is no longer in the library.', true);
@@ -4440,6 +4448,7 @@ function openThemeModal(key){
   const rec = t || {};
   editingThemeTags = safeTags(rec).slice();
   document.getElementById('t-rating').value = rec.rating || '';
+  document.getElementById('t-content').innerHTML = CT.boxes(rec.content ? Object.values(rec.content) : []);
   if(editingThemeSource==='bingo') watchCardSections();
   document.getElementById('t-section').value = (editingThemeSource==='bingo' ? cardSections[bingoSectionKey(rec.title||rec.name)] : rec.section) || '';
   editingThemePairs = (rec.pairsWith||[]).map(normRef);
@@ -4582,6 +4591,7 @@ function saveTheme(){
     tags: editingThemeTags,
     plannerTier: tier || null,
     rating: document.getElementById('t-rating').value || null,
+    content: CT.read(document.getElementById('t-content')),
     section: document.getElementById('t-section').value || null,
     pairsWith: canPair(tier) ? newPairs.map(r=>storeRef(r, source)) : null,
     karaokeSongs,
@@ -4597,7 +4607,7 @@ function saveTheme(){
       rtdbUpdates[libPath+'/'+themeId] = { ...commonFields, type: 'trivia', createdAt: Date.now(), unified: true,
         notes: 'Created from the Planner — add sheets/images/music in Trivia Admin.', ...((descVal||bannerVal) ? {venueMenu:{...(descVal?{description:descVal}:{}), ...(bannerVal?{bannerUrl:bannerVal}:{})}} : {}), ...(bannerVal ? {bgImage:bannerVal} : {}) };
     } else {
-      ['name','altName','tags','plannerTier','rating','section','pairsWith','karaokeSongs','plannerUsage'].forEach(f=>{ rtdbUpdates[libPath+'/'+themeId+'/'+f] = commonFields[f]; });
+      ['name','altName','tags','plannerTier','rating','content','section','pairsWith','karaokeSongs','plannerUsage'].forEach(f=>{ rtdbUpdates[libPath+'/'+themeId+'/'+f] = commonFields[f]; });
       rtdbUpdates[libPath+'/'+themeId+'/venueMenu/description'] = descVal || null;
       rtdbUpdates[libPath+'/'+themeId+'/venueMenu/bannerUrl'] = bannerVal || null;
       rtdbUpdates[libPath+'/'+themeId+'/bgImage'] = bannerVal || null;   // the Trivia app's own banner field — kept identical
@@ -4612,6 +4622,7 @@ function saveTheme(){
     rtdbUpdates[bPath+'/'+themeId+'/description'] = null;
     rtdbUpdates[bPath+'/'+themeId+'/plannerTier'] = commonFields.plannerTier;
     rtdbUpdates[bPath+'/'+themeId+'/rating'] = commonFields.rating;
+    rtdbUpdates[bPath+'/'+themeId+'/content'] = commonFields.content;
     // bingo sections are filed by name, the same record the Bingo index, Vault and HQ use
     { const k = bingoSectionKey(name); if(k && commonFields.section && typeof dbFs!=='undefined') dbFs.collection('agent_config').doc('bingo_stock').set({groups:{[k]:commonFields.section}},{merge:true}).catch(e=>toast('Section not saved: '+e.message, true)); }
     rtdbUpdates[bPath+'/'+themeId+'/pairsWith'] = commonFields.pairsWith;
@@ -4620,7 +4631,7 @@ function saveTheme(){
     rtdbUpdates[bPath+'/'+themeId+'/venueMenu/bannerUrl'] = bannerVal || null;
   } else {
     const vmType = {karaoke:'Karaoke List','sing-along':'Sing-Along','mini-games':'Mini Games'}[tier];
-    const vmData = { name, tags: editingThemeTags.join(', '), pairsWith: commonFields.pairsWith || [], plannerTier: tier || null, rating: commonFields.rating, section: commonFields.section, updatedAt: Date.now() };
+    const vmData = { name, tags: editingThemeTags.join(', '), pairsWith: commonFields.pairsWith || [], plannerTier: tier || null, rating: commonFields.rating, content: commonFields.content, section: commonFields.section, updatedAt: Date.now() };
     if(vmType) vmData.type = vmType;
     fsUpdates.push({ id: themeId, data: vmData });
   }
