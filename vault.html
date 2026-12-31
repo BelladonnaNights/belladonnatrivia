@@ -546,6 +546,7 @@ textarea::placeholder{color:#8a8a8a !important}
     </div>
     <div class="nav-right">
       <button class="btn ghost sm" id="notesBtn" title="Host notes waiting for review">★ Notes to review<span class="nb zero" id="notesBadge">0</span></button>
+      <span class="sync-label hidden" id="xStatus"></span>
       <span class="sync"><span class="sync-dot" id="syncDot"></span><span class="sync-label" id="syncLabel">connecting…</span></span>
       <button class="btn ghost sm" id="dlCatBtn">⬇ Download Categories</button>
       <details class="vm vm-acct"><summary class="btn ghost sm">Account ▾</summary><div class="vm-list">
@@ -589,7 +590,7 @@ textarea::placeholder{color:#8a8a8a !important}
             </div>
             <div class="hdActions">
               <button class="btn ghost" id="playBtn" title="Saved sets of rules that pull questions from the library — with a preview of how many questions match">Playable games</button>
-              <button class="btn ghost hidden" id="qCheckX">Check Explicit</button><button class="btn primary" id="addBtn">+ Add question</button>
+              <button class="btn primary" id="addBtn">+ Add question</button>
               <button class="btn ghost" id="catMenuBtn">More ⋯</button>
             </div>
           </div>
@@ -681,7 +682,6 @@ textarea::placeholder{color:#8a8a8a !important}
               <button class="btn ghost hidden" id="bNewSongs" title="Songs that were new in your catalog imports \u2014 stays until you clear it">New songs</button>
             <span class="grow"></span>
               <button class="btn ghost hidden" id="bExportMissing">Export CSV</button>
-              <button class="btn ghost" id="bCheckX">Check Explicit</button>
               <button class="btn ghost" id="bUndo" title="Nothing to undo" disabled style="opacity:.45">↶ Undo</button>
             <details class="vm "><summary class="btn ghost">Organize ▾</summary><div class="vm-list">
               <button class="btn ghost" id="bSort" title="Fill in empty categories, subcategories and tags on the songs — you review first">Sort for me</button>
@@ -1172,7 +1172,7 @@ function startListeners(){
   S.unsubs.push(onSnapshot(collection(db, 'triviaCategories'), snap => {
     S.cats = new Map(snap.docs.map(d => [d.id, { id: d.id, ...d.data() }]));
     if (!S.pending) setSync('synced', 'connected');
-    renderSide(); renderHead();
+    renderSide(); renderHead(); xAuto();
     if (!S.curId){ const last = LS.get('lastCat', null); if (last && S.cats.has(last)) selectCategory(last); }
   }, err => {
     $('#catList').innerHTML = `<p class="hint" style="padding:12px">Can't read games yet.<br>${/permission/i.test(err.message) ? 'Publish the updated Firestore rules, then refresh.' : esc(err.message)}</p>`;
@@ -1310,7 +1310,6 @@ function renderHead(){
     if (cur && !names.includes(cur)) names.push(cur);
     ss.innerHTML = `<option value="">No sub-section</option>` + names.map(n => `<option value="${esc(n)}" ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('') + `<option value="__new">＋ New sub-section…</option>`; }
   $('#catArchTag').classList.toggle('hidden', !c.archived);
-  $('#qCheckX').classList.toggle('hidden', !(B.canBingo && /music/i.test(c.type || '')));
   { const ql = $('#qListBtn'); if (ql) ql.textContent = /music/i.test(c.type || '') ? 'Song list' : 'Question list'; }
   updateCount();
 }
@@ -4480,10 +4479,11 @@ function xInCatalog(t, a){   // is there a copy labelled Clean or Radio Edit in 
 }
 // do we own a clean copy? What was set by hand wins; otherwise the catalog decides.
 function xOwn(t, a){ const e = xOf(t, a); return e && e.o === 'y' ? true : e && e.o === 'n' ? false : xInCatalog(t, a); }
-const xNeed = (t, a) => { const e = xOf(t, a); return !!(e && e.x && (e.c === 'y' || e.c === 'm') && !xOwn(t, a)); };
+const xNeed = (t, a) => { const e = xOf(t, a); return !!(e && e.x === 1 && (e.c === 'y' || e.c === 'm') && !xOwn(t, a)); };
 function xLabel(t, a){
   const e = xOf(t, a);
   if (!e) return ['E?', 'off', 'Not checked yet'];
+  if (e.x < 0) return ['E?', 'off', 'Not found online. Click to set it by hand.'];
   if (!e.x) return ['OK', 'ok', 'Not explicit'];
   if (xOwn(t, a)) return ['E · Own Clean', 'own', 'Explicit. We own a clean version.'];
   if (e.c === 'y') return ['E · Need Clean', 'y', 'Explicit. A clean version exists, and it isn’t in the catalog.'];
@@ -4558,36 +4558,58 @@ async function xLookup(t, a){
   const c = same.some(d => code(d) === 3 || /clean|edited|radio/i.test(d.title_version || '')) || xInCatalog(t, a) ? 'y' : same.some(d => !isX(d) && code(d) === 0) ? 'm' : 'n';
   return { x: 1, c };
 }
-let xRun = null;   // the running list check
-async function xCheckMany(songs, btn){
-  if (xRun){ xRun.stop = true; return; }
-  if (!B.exLoaded){ toast('Songs are still loading. Try again in a moment.'); return; }
+/* The Vault checks every song by itself while it's open: bingo lists first, then music trivia, then the rest of the catalog.
+   Nothing to click, it carries on where it left off, and songs added later are picked up. Only one tab does the work. */
+let xBusy = false, xAgain = false, xAutoT = null, xTrivia = null;
+function xAuto(){ clearTimeout(xAutoT); xAutoT = setTimeout(xStart, 4000); }
+function xStart(){
+  if (xBusy){ xAgain = true; return; }
+  if (!B.canBingo || !B.loaded || !B.catReady || !B.exLoaded || !S.cats || !S.cats.size) return;
+  const work = async lock => { if (lock === null) return; xBusy = true; try { await xSweep(); } catch (e){ console.warn('Explicit check stopped', e); } finally { xBusy = false; xStatus(''); } if (xAgain){ xAgain = false; xAuto(); } };
+  if (navigator.locks) navigator.locks.request('vault-explicit', { ifAvailable: true }, work); else work();
+}
+function xStatus(text){ const el = $('#xStatus'); if (el){ el.textContent = text; el.classList.toggle('hidden', !text); } }
+async function xMusicSongs(){   // read once a visit
+  if (xTrivia) return xTrivia;
+  const out = [];
+  for (const c of S.cats.values()){
+    if (c.archived || !/music/i.test(c.type || '')) continue;
+    (await getDocs(query(qColl(), where('categoryId', '==', c.id)))).forEach(d => { const q = d.data(); if (!q.archived) out.push({ t: q.question, a: q.answer }); });
+  }
+  return (xTrivia = out);
+}
+async function xSweep(){
+  const songs = [];
+  for (const l of B.lists.values()) if (!l.themed && !l.archived) songs.push(...l.songs);
+  songs.push(...await xMusicSongs());
+  songs.push(...B.catSongs.map(x => ({ t: String(x.t || '').replace(X_CLEAN_TAG, ' ').trim(), a: x.a, m: x.m })));
   const seen = new Set(), todo = [];
-  for (const s of songs){ if (!s.t) continue; const a = s.a || s.m || '', k = xKey(s.t, a); if (seen.has(k) || xOf(s.t, a)) continue; seen.add(k); todo.push({ t: s.t, a, k }); }
-  if (!todo.length){ toast('Every song here has already been checked.'); return; }
-  const run1 = xRun = { stop: false }, label = btn.textContent;
-  let done = 0, found = 0, explicit = 0, missed = 0, failed = 0, pending = new Map();
+  for (const g of songs){ const t = String(g.t || '').trim(), a = String(g.a || g.m || '').trim(); if (!t) continue; const k = xKey(t, a); if (seen.has(k) || xOf(t, a)) continue; seen.add(k); todo.push({ t, a, k }); }
+  if (!todo.length) return;
+  let next = 0, done = 0, failed = 0, pending = new Map();
   const flush = async () => { if (!pending.size) return; const p = pending; pending = new Map(); await saveExplicit(p); };
-  try {
-    for (const s of todo){
-      if (run1.stop || failed >= 3) break;
-      btn.textContent = `Checking ${done + 1} / ${todo.length} · Stop`;
-      const r = await xLookup(s.t, s.a);
+  const worker = async () => {
+    while (next < todo.length && failed < 6){
+      const g = todo[next++];
+      if (xOf(g.t, g.a)){ done++; continue; }
+      const r = await xLookup(g.t, g.a);
       done++;
-      if (r === null) failed++; else { failed = 0; if (r === false) missed++; else { found++; if (r.x) explicit++; if (!B.ex.has(s.k)) pending.set(s.k, { ...r, h: false }); } }
-      if (pending.size >= 10) await flush();
-      await new Promise(z => setTimeout(z, 350));
+      if (r === null) failed++;
+      else { failed = 0; if (!B.ex.has(g.k)) pending.set(g.k, r ? { ...r, h: false } : { x: -1, c: '', h: false }); }
+      xStatus(`Checking songs ${done.toLocaleString()} / ${todo.length.toLocaleString()}`);
+      if (pending.size >= 30) await flush();
+      await new Promise(z => setTimeout(z, 500));
     }
-    await flush();
-    toast(failed >= 3 ? 'The song search isn’t answering. Try again in a few minutes.' : `${found} checked, ${explicit} explicit${missed ? ', ' + missed + ' not found' : ''}`);
-  } catch (e){ console.error(e); toast('Couldn’t save the check: ' + (e && e.message || e)); }
-  finally { xRun = null; btn.textContent = label; if (B.mode === 'bingo') renderBingoAll(); }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  await flush();
+  if (failed >= 6) setTimeout(xAuto, 300000);   // the search isn't answering, so try again in five minutes
 }
 function openExplicit(t, a){
   const e = xOf(t, a), form = document.createElement('div');
   const opts = (list, v) => list.map(o => `<option value="${o[0]}" ${o[0] === v ? 'selected' : ''}>${o[1]}</option>`).join('');
   form.innerHTML = `<p style="margin:0 0 1rem"><b>${esc(t)}</b>${a ? ' — ' + esc(a) : ''}</p>
-    <label class="fld">Lyrics<select id="xX">${opts([['', 'Not Checked'], ['0', 'Not Explicit'], ['1', 'Explicit']], e ? String(e.x) : '')}</select></label>
+    <label class="fld">Lyrics<select id="xX">${opts([['', 'Not Checked'], ['0', 'Not Explicit'], ['1', 'Explicit']], e && e.x >= 0 ? String(e.x) : '')}</select></label>
     <label class="fld">Clean Version<select id="xC">${opts([['', 'Not Checked'], ['y', 'Yes'], ['m', 'Needs A Listen'], ['n', 'No Clean Version']], e ? e.c || '' : '')}</select></label>
     <label class="fld">Do We Own A Clean Version<select id="xO">${opts([['', 'Go By The Catalog' + (xInCatalog(t, a) ? ' (Yes)' : ' (No)')], ['y', 'Yes'], ['n', 'No']], (e && e.o) || '')}</select></label>`;
   openModal({ title: 'Explicit Lyrics', body: form, actions: [
@@ -4621,7 +4643,7 @@ function startBingo(){
   B.unsubs.push(onSnapshot(collection(db, 'bingoLists'), snap => {
     B.lists = new Map(snap.docs.map(d => [d.id, prepList(d.id, d.data())]));
     B.loaded = true;
-    mirrorToPlayer(); syncStars();
+    mirrorToPlayer(); syncStars(); xAuto();
     try { mcRefresh(); } catch (e) {}
     if (!IDX.loaded) loadIndexCats();
     if (B.mode === 'bingo') renderBingoAll();
@@ -4630,6 +4652,11 @@ function startBingo(){
     $('#bList').innerHTML = `<p class="hint" style="padding:12px">Can't read the bingo lists yet.<br>${/permission/i.test(err.message) ? 'Publish the updated Firestore rules, then refresh.' : esc(err.message)}</p>`;
   }));
   B.unsubs.push(onSnapshot(collection(db, 'bingoConfig'), snap => {
+    const changed = snap.docChanges();
+    if (B.exLoaded && changed.length && changed.every(c => c.doc.id.startsWith('explicit_'))){
+      for (const c of changed) for (const ln of String(c.doc.data().txt || '').split('\n')){ const f = ln.split('\t'); if (f[0] && f[1]) B.ex.set(f[0], { x: Number(f[1]), c: f[2] || '', h: f[3] === 'h', o: f[4] || '' }); }
+      xRefresh(); return;
+    }
     B.tax = null; B.ex = new Map(); B.years = new Map(); B.catChunks = new Map(); B.owned = new Set(); B.removed = new Set(); B.searched = new Set(); B.catMode = 'exact'; B.catCount = 0; B.catUpdated = null; B.newTxt = '';
     const songChunks = [];
     for (const d of snap.docs){
@@ -4639,7 +4666,7 @@ function startBingo(){
       else if (d.id === 'catalogNew'){ B.newTxt = v.txt || ''; }
       else if (d.id === 'catalogMeta'){ B.catMode = v.mode === 'title' ? 'title' : 'exact'; B.catCount = v.count || 0; B.catUpdated = v.updatedAtMs || null; }
       else if (d.id.startsWith('years_')){ for (const ln of String(v.txt || '').split('\n')){ if (!ln) continue; const f = ln.split('\t'), y = validYear(f[1]); if (f[0] && y) B.years.set(f[0], { y, m: f[2] === 'm' }); } }
-      else if (d.id.startsWith('explicit_')){ for (const ln of String(v.txt || '').split('\n')){ const f = ln.split('\t'); if (f[0] && (f[1] === '0' || f[1] === '1')) B.ex.set(f[0], { x: Number(f[1]), c: f[2] || '', h: f[3] === 'h', o: f[4] || '' }); } }
+      else if (d.id.startsWith('explicit_')){ for (const ln of String(v.txt || '').split('\n')){ const f = ln.split('\t'); if (f[0] && (f[1] === '0' || f[1] === '1' || f[1] === '-1')) B.ex.set(f[0], { x: Number(f[1]), c: f[2] || '', h: f[3] === 'h', o: f[4] || '' }); } }
       else if (d.id.startsWith('full_')) B.catChunks.set(d.id, v.s || '');       // older imports: keys only
       else if (d.id.startsWith('songs_')){ B.catChunks.set(d.id, ''); songChunks.push([Number(d.id.slice(6)), v.txt || '']); }
     }
@@ -4656,14 +4683,14 @@ function startBingo(){
     if (!snap.metadata.fromCache) B.catReady = true;
     B.exLoaded = true;
     xRefresh();
-    syncStars();
+    syncStars(); xAuto();
     if (B.mode === 'bingo') renderBingoAll();
     try { mcRefresh(); } catch (e) {}
   }, () => {}));
   // The saved copy loads first, and an unchanged catalog sends no second update above. This one hears when the server has confirmed it, so the stars can be saved.
   B.unsubs.push(onSnapshot(collection(db, 'bingoConfig'), { includeMetadataChanges: true }, snap => {
     if (snap.metadata.fromCache || B.catReady) return;
-    B.catReady = true; syncStars();
+    B.catReady = true; syncStars(); xAuto();
   }, () => {}));
 }
 
@@ -5063,7 +5090,7 @@ function setMode(m){
   $('#picShell').classList.toggle('hidden', m !== 'pictures');
   $('#evShell').classList.toggle('hidden', m !== 'events');
   $$('.modeSw button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
-  $('#navSub').textContent = (m === 'bingo' ? 'Bingo song lists' : m === 'pictures' ? 'Picture question library' : m === 'events' ? 'Rounds for each event' : 'Trivia question bank') + ' · build Dec 30 #17';
+  $('#navSub').textContent = (m === 'bingo' ? 'Bingo song lists' : m === 'pictures' ? 'Picture question library' : m === 'events' ? 'Rounds for each event' : 'Trivia question bank') + ' · build Dec 30 #18';
   $('#notesBtn').classList.toggle('hidden', m !== 'trivia');
   document.title = 'The Vault · Belladonna';
   if (m === 'bingo') renderBingoAll();
@@ -5285,7 +5312,6 @@ function renderBingoAll(){
   { const sw = $('#bShowWrap'), sc = $('#bShowPlayer'); if (sw){ sw.classList.toggle('hidden', special); if (sc && !special) sc.checked = !l || l.showOnPlayer !== false; } }
   if (!special) $('#bExtras').textContent = 'Extras' + ((l.extras || []).length ? ' (' + l.extras.length + ')' : '');
   $('#bExportMissing').classList.toggle('hidden', !special);
-  $('#bCheckX').classList.toggle('hidden', !!TH);
   if (TH){ ['bTags','bSort','bTax','bExtras','bEditText','bNewSongs'].forEach(id => { const b = document.getElementById(id); if (b) b.classList.add('hidden'); }); $('#bShowWrap').classList.add('hidden'); }
   else { ['bTags','bSort','bTax'].forEach(id => { const b = document.getElementById(id); if (b) b.classList.remove('hidden'); }); }
   { const nb = $('#bNewSongs'), n = newSongLines().length; nb.classList.toggle('hidden', !isCat); nb.textContent = 'New songs' + (n ? ' (' + n.toLocaleString() + ')' : ''); }
@@ -5322,7 +5348,7 @@ function renderBingoAll(){
   if (!special && B.filter === 'missing') shown = shown.filter(r => !isOwned(r));
   if (!isCat && B.filter === 'tosearch') shown = shown.filter(r => !isOwned(r) && !B.searched.has(r._k));
   if (!isCat && B.filter === 'searched') shown = shown.filter(r => !isOwned(r) && B.searched.has(r._k));
-  if (!isCat && B.filter === 'explicit') shown = shown.filter(r => { const e = xOf(r.t, r.a || r.m); return !!(e && e.x); });
+  if (!isCat && B.filter === 'explicit') shown = shown.filter(r => { const e = xOf(r.t, r.a || r.m); return !!(e && e.x === 1); });
   if (!isCat && B.filter === 'needclean') shown = shown.filter(r => xNeed(r.t, r.a || r.m));
   if (qq) shown = shown.filter(r => (r.t + ' ' + r.a + ' ' + (r.m || '') + ' ' + (r.c || '') + ' ' + (r.sc || '') + ' ' + (r.g || []).join(' ') + ' ' + (r.w || '') + ' ' + (yrOf(r) || '') + ' ' + decadeOf(yrOf(r))).toLowerCase().includes(qq));
   const total = shown.length, capped = special && total > B.limit;
@@ -5391,7 +5417,6 @@ function setupBingoCols(){
 $('#bSort').addEventListener('click', () => openSorter('bingo'));
 $('#bTags').addEventListener('click', () => openTags(TGC.bingo));
 $('#bTax').addEventListener('click', () => openTax(TXC.bingo));
-$('#qCheckX').addEventListener('click', e => xCheckMany([...S.rows.values()].filter(r => !r.data.archived).map(r => ({ t: String(r.data.question || '').trim(), a: String(r.data.answer || '').trim() })), e.currentTarget));
 $('#bGrid thead').addEventListener('mousedown', e => {
   const h = e.target.closest('.rz'); if (!h) return;
   e.preventDefault(); e.stopPropagation();
@@ -5855,11 +5880,10 @@ $('#bNewSongs').addEventListener('click', () => {
 
 /* ── More ⋯ ── */
 function exportBingoCSV(rows, name){
-  const xCols = r => { const e = xOf(r.t, r.a || r.m); return [e ? (e.x ? 'Yes' : 'No') : '', e && e.x ? ({ y: 'Yes', m: 'Needs A Listen', n: 'No' })[e.c] || '' : '', e && e.x ? (xOwn(r.t, r.a || r.m) ? 'Yes' : 'No') : '']; };
+  const xCols = r => { const e = xOf(r.t, r.a || r.m); return [e && e.x >= 0 ? (e.x ? 'Yes' : 'No') : '', e && e.x === 1 ? ({ y: 'Yes', m: 'Needs A Listen', n: 'No' })[e.c] || '' : '', e && e.x === 1 ? (xOwn(r.t, r.a || r.m) ? 'Yes' : 'No') : '']; };
   const csv = ['Song,Artist,Year,Decade,In catalog,Explicit,Clean Version Exists,We Own Clean', ...rows.map(r => [csvEscape(r.t), csvEscape(r.a), yrOf(r) || '', decadeOf(yrOf(r)), isOwned(r) ? 'Yes' : 'No', ...xCols(r)].join(','))].join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name.replace(/[^\w\- ]+/g, '') + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-$('#bCheckX').addEventListener('click', e => xCheckMany(currentRows(), e.currentTarget));
 $('#bExportMissing').addEventListener('click', () => B.curId === CATALOG ? exportBingoCSV(catalogRows(), 'My catalog') : exportBingoCSV(missingSongs(), 'Songs I am missing'));
 
 /* ── Link bingo lists to categories in the Bingo index (bingo/landing/categories) ──
